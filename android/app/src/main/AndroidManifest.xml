@@ -3,6 +3,10 @@
     <!-- مطلوبة صراحة لفحص التحديثات عبر GitHub API (كانت متاحة ضمنيًا عبر
          دمج manifest مكتبات Firebase، لكن أوضح نصرّح بيها بنفسنا). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- التطبيق مقفول على الوضع الرأسي، وده كان بيخلّي Google Play يشترط شاشة
+         رأسية ويخفيه عن أجهزة المكتب وAndroid XR. required=false بيشيل الشرط
+         من غير ما يغيّر سلوك التطبيق على الموبايل. -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false"/>
     <!-- مطلوبة لقراءة رقم الهاتف بعد اختيار جهة اتصال من منتقي جهات
          الاتصال (خانة "رقم ولي الأمر"). جرّبنا نستغني عنها بالاعتماد
          على "External Pick" بس ده سبب كراش عند قراءة تفاصيل جهة
