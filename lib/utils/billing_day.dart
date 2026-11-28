@@ -13,6 +13,19 @@ int clampBillingDay(int? v) {
   return v;
 }
 
+/// spec 059 — اليوم الفعلي اللي بيحكم نزول مديونية مجموعة:
+/// - مجموعة بالحصة أو وضع مؤخّر: 1 (اليوم غير مستخدم).
+/// - غير كده: يوم المجموعة الخاص لو موجود (مقصوص 1..28)، وإلا اليوم العام.
+int effectiveBillingDayFor({
+  required int? groupBillingDay,
+  required bool isPerSession,
+  required bool arrears,
+  required int globalBillingDay,
+}) {
+  if (isPerSession || arrears) return 1;
+  return clampBillingDay(groupBillingDay ?? globalBillingDay);
+}
+
 DateTime _firstOfMonth(DateTime d) => DateTime(d.year, d.month, 1);
 
 /// آخر شهر مستحق فعليًا لطلب "لحد شهر [requested]".

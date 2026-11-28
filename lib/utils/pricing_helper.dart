@@ -21,6 +21,31 @@ class PricingHelper {
   // وضع المؤخّر. راجع lib/utils/billing_day.dart.
   static int billingDay = 1;
 
+  /// الساعة اللي الحسابات بتعتمد عليها — قابلة للتبديل في الاختبارات بس.
+  static DateTime Function() clock = DateTime.now;
+
+  /// spec 059 — اليوم الفعلي لنزول مديونية [group]: يوم المجموعة الخاص لو
+  /// موجود وإلا العام. بالحصة والمؤخّر = 1 (بيتجاهلوا اليوم).
+  /// spec 059 — دالة «هل شهر [month] نزل لمجموعة؟» للشاشات المجمّعة
+  /// (computeMonthlyBreakdown): في وضع المؤخّر الكارت ما بيتغيّرش (قرار
+  /// spec 036)، وغير كده كل مجموعة بيومها الفعلي (الخاص أو العام).
+  static bool Function(Group?) monthLandedPredicate(DateTime month) =>
+      (Group? g) =>
+          billingArrears ||
+          monthHasLanded(
+            month: month,
+            now: clock(),
+            arrears: false,
+            billingDay: billingDayFor(g),
+          );
+
+  static int billingDayFor(Group? group) => effectiveBillingDayFor(
+        groupBillingDay: group?.billingDay,
+        isPerSession: group?.isPerSession ?? false,
+        arrears: billingArrears,
+        globalBillingDay: billingDay,
+      );
+
   // فترات أرشفة الطلاب (studentId → فترات) من سجل أحداث الأرشفة. بتتحدّث
   // من DatabaseService (عند قراءة الطلاب وعند الأرشفة/الاستعادة).
   static Map<int, List<ArchivePeriod>> archivePeriods = {};
@@ -50,12 +75,12 @@ class PricingHelper {
   /// آخر شهر مستحق فعليًا لطلب "لحد شهر [requested]". في وضع "مؤخّر"
   /// بيتقيّد بآخر شهر **مكتمل** (الشهر الحالي − 1) — فطالب مديونيته كلها
   /// من الشهر الجاري يظهر بصفر لحد ما الشهر يخلص. idempotent.
-  static DateTime _effectiveLastMonth(DateTime requested) =>
+  static DateTime _effectiveLastMonth(DateTime requested, Group? group) =>
       effectiveLastMonthFor(
         requested: requested,
-        now: DateTime.now(),
+        now: clock(),
         arrears: billingArrears,
-        billingDay: billingDay,
+        billingDay: billingDayFor(group),
       );
 
   static int sessionsAttended({
@@ -223,7 +248,7 @@ class PricingHelper {
       group: group,
       allAttendance: allAttendance,
       payments: payments,
-      month: DateTime.now(),
+      month: clock(),
       siblingGroupMembers: siblingGroupMembers,
     );
   }
@@ -266,7 +291,7 @@ class PricingHelper {
     // للمجموعات الشهرية فقط؛ بالحصة بتتجاهل الإعداد (FR-012).
     final lastMonth = (group != null && group.isPerSession)
         ? DateTime(month.year, month.month, 1)
-        : _effectiveLastMonth(month);
+        : _effectiveLastMonth(month, group);
     var cursor = DateTime(start.year, start.month, 1);
     if (cursor.isAfter(lastMonth)) return 0;
 
@@ -301,13 +326,13 @@ class PricingHelper {
     required int graceDays,
     List<Student>? siblingGroupMembers,
   }) {
-    final now = DateTime.now();
-    // spec 045 — يوم النزول هو أول يوم مهلة (عند 1 = زي الأول بالظبط).
+    final now = clock();
+    // spec 045/059 — يوم النزول (يوم المجموعة لو موجود) هو أول يوم مهلة (عند 1 = زي الأول بالظبط).
     final withinGrace = withinGraceWindow(
       now: now,
       graceDays: graceDays,
       arrears: billingArrears,
-      billingDay: billingDay,
+      billingDay: billingDayFor(group),
     );
     final lastMonth = withinGrace
         ? DateTime(now.year, now.month - 1, 1)
@@ -401,7 +426,7 @@ class PricingHelper {
 
     final todayValue = sessionsAttendedOn(
           student: student,
-          day: DateTime.now(),
+          day: clock(),
           allAttendance: allAttendance,
         ) *
         student.effectivePrice;

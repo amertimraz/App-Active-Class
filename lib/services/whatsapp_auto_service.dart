@@ -449,13 +449,8 @@ class WhatsAppAutoService {
         allAttendance: attendance,
         month: month,
         prevMonth: DateTime(month.year, month.month - 1, 1),
-        monthLanded: PricingHelper.billingArrears ||
-            monthHasLanded(
-              month: month,
-              now: DateTime.now(),
-              arrears: false,
-              billingDay: PricingHelper.billingDay,
-            ),
+        // spec 059 — كل مجموعة بيوم نزولها الفعلي.
+        monthLandedFor: PricingHelper.monthLandedPredicate(month),
       );
 
       final teacherPhone =

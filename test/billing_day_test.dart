@@ -26,6 +26,31 @@ void main() {
     });
   });
 
+  group('effectiveBillingDayFor — spec 059', () {
+    int e({int? g, bool perSession = false, bool arrears = false, int global = 10}) =>
+        effectiveBillingDayFor(
+            groupBillingDay: g,
+            isPerSession: perSession,
+            arrears: arrears,
+            globalBillingDay: global);
+
+    test('بلا يوم خاص → العام', () {
+      expect(e(g: null, global: 10), 10);
+      expect(e(g: null, global: 1), 1);
+    });
+    test('اليوم الخاص بيتقدّم على العام', () {
+      expect(e(g: 15, global: 10), 15);
+    });
+    test('بالحصة والمؤخّر → 1', () {
+      expect(e(g: 15, perSession: true), 1);
+      expect(e(g: 15, arrears: true), 1);
+    });
+    test('قيمة خارج النطاق تتقص', () {
+      expect(e(g: 0, global: 10), 1);
+      expect(e(g: 40, global: 10), 1);
+    });
+  });
+
   group('effectiveLastMonthFor', () {
     DateTime eff(DateTime now, int day, {bool arrears = false, DateTime? r}) =>
         effectiveLastMonthFor(

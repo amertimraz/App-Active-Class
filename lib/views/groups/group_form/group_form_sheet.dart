@@ -12,6 +12,8 @@ import 'package:active_class/controllers/group_controller.dart';
 import 'package:active_class/models/group_model.dart';
 import 'package:active_class/services/team_mode_service.dart';
 import 'package:active_class/utils/helpers.dart';
+import 'package:active_class/utils/billing_day.dart';
+import 'package:active_class/utils/pricing_helper.dart';
 import 'package:active_class/widgets/custom_widgets.dart';
 import 'package:active_class/views/groups/group_form/group_schedule_conflict.dart';
 import 'package:active_class/views/groups/group_form/group_schedule_editor.dart';
@@ -49,6 +51,8 @@ class GroupFormSheetState extends State<GroupFormSheet> {
   // السنتر المختار (null = بدون سنتر) + سناتر اتضافت من الفورم ده لسه ما اتحفظتش.
   String? _center;
   final List<String> _newCenters = [];
+  // spec 059 — يوم نزول المديونية الخاص بالمجموعة (null = زي الإعدادات العامة).
+  int? _billingDay;
 
   late String _selectedIcon;
   late int _selectedColor;
@@ -103,6 +107,7 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     _waLinkCtrl = TextEditingController(text: g?.whatsappLink ?? '');
     _center = GroupController.normalizeCenter(g?.center ?? widget.initialCenter);
     _pricingType = g?.pricingType ?? GroupPricingType.monthly;
+    _billingDay = g?.billingDay;
 
     // اختيار أيقونة ولون افتراضيين
     if (g?.icon != null && _iconOptions.containsKey(g!.icon)) {
@@ -186,6 +191,104 @@ class GroupFormSheetState extends State<GroupFormSheet> {
         onPressed: _addNewCenter,
       ),
     ]);
+  }
+
+  // ── يوم نزول المديونية للمجموعة (spec 059) ─────────────────────────
+  Widget _choiceChip(String label, bool selected, VoidCallback? onTap) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: label,
+      child: Material(
+        color: selected ? t.board : t.surface,
+        shape: StadiumBorder(
+            side: BorderSide(color: selected ? t.board : t.line)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Text(label,
+                style: AppType.label.copyWith(
+                    color: selected ? t.boardInk : t.ink,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBillingDayPicker() {
+    final t = context.tokens;
+    final arrears = PricingHelper.billingArrears;
+    // المؤخّر بيتجاهل اليوم، والمساعد بيشوف بس (زي السنتر: المدرس هو اللي بيضبط).
+    final locked = arrears || TeamModeService().isAssistant;
+    final globalDay = clampBillingDay(PricingHelper.billingDay);
+    final custom = _billingDay != null;
+    final day = _billingDay ?? globalDay;
+
+    final now = DateTime.now();
+    final landed = monthHasLanded(
+      month: DateTime(now.year, now.month, 1),
+      now: now,
+      arrears: false,
+      billingDay: day,
+    );
+    final effect = day == 1
+        ? 'مديونية الشهر الجاري بتنزل من أول الشهر.'
+        : landed
+            ? 'مديونية الشهر الجاري ظهرت بالفعل (من يوم $day).'
+            : 'مديونية الشهر الجاري هتظهر من يوم $day.';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _choiceChip(
+            'زي الإعدادات العامة (اليوم $globalDay)',
+            !custom,
+            locked ? null : () => setState(() => _billingDay = null),
+          ),
+          _choiceChip(
+            'يوم محدد',
+            custom,
+            locked
+                ? null
+                : () => setState(() =>
+                    _billingDay ??= globalDay > 1 ? globalDay : 10),
+          ),
+        ]),
+        if (custom) ...[
+          const SizedBox(height: 8),
+          IgnorePointer(
+            ignoring: locked,
+            child: Opacity(
+              opacity: locked ? 0.5 : 1,
+              child: DropdownButtonFormField<int>(
+                value: _billingDay,
+                isDense: true,
+                decoration: const InputDecoration(
+                    labelText: 'يوم النزول من كل شهر', isDense: true),
+                items: [
+                  for (var d = kBillingDayMin; d <= kBillingDayMax; d++)
+                    DropdownMenuItem(value: d, child: Text('يوم $d')),
+                ],
+                onChanged: (v) => setState(() => _billingDay = v),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 6),
+        Text(
+          arrears
+              ? 'مش بيشتغل مع التحصيل المؤخّر.'
+              : effect,
+          style: AppType.caption.copyWith(color: t.inkSoft),
+        ),
+      ],
+    );
   }
 
   Future<void> _addNewCenter() async {
@@ -302,6 +405,10 @@ class GroupFormSheetState extends State<GroupFormSheet> {
         pricingType: _pricingType,
         whatsappLink: waLink,
         center: _center,
+        billingDay: _pricingType == GroupPricingType.monthly &&
+                !TeamModeService().isAssistant
+            ? _billingDay
+            : widget.group?.billingDay,
       ));
       if (!mounted) return;
       if (success) {
@@ -539,6 +646,15 @@ class GroupFormSheetState extends State<GroupFormSheet> {
                     ),
                   ])),
                   const SizedBox(height: 18),
+
+                  // يوم نزول المديونية — للمجموعات الشهرية بس (بالحصة المديونية
+                  // بتتحسب من الحصص المحضورة فاليوم مالوش معنى).
+                  if (_pricingType == GroupPricingType.monthly) ...[
+                    const FormLabel('يوم نزول المديونية'),
+                    const SizedBox(height: 6),
+                    _buildBillingDayPicker(),
+                    const SizedBox(height: 18),
+                  ],
 
                   // السنتر (اختياري) — تنظيم وفلترة بس. للمدرس بس (المساعد ما بيغيّرهوش).
                   if (!TeamModeService().isAssistant) ...[

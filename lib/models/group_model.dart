@@ -20,6 +20,8 @@ class Group {
   final String pricingType; // GroupPricingType.monthly / perSession
   final String? whatsappLink; // رابط جروب واتساب المجموعة (اختياري) — v40
   final String? center; // اسم السنتر (اختياري) — v44، تنظيم وفلترة بس
+  // spec 059 — يوم نزول المديونية الخاص (1..28)؛ null = زي الإعدادات العامة — v46.
+  final int? billingDay;
 
   Group({
     this.id,
@@ -33,6 +35,7 @@ class Group {
     this.pricingType = GroupPricingType.monthly,
     this.whatsappLink,
     this.center,
+    this.billingDay,
   });
 
   bool get isPerSession => pricingType == GroupPricingType.perSession;
@@ -50,6 +53,7 @@ class Group {
       'pricing_type': pricingType,
       'whatsapp_link': whatsappLink,
       'center': center,
+      'billing_day': billingDay,
     };
   }
 
@@ -69,6 +73,7 @@ class Group {
           map['pricing_type'] as String? ?? GroupPricingType.monthly,
       whatsappLink: map['whatsapp_link'] as String?,
       center: map['center'] as String?,
+      billingDay: _readBillingDay(map['billing_day']),
     );
   }
 
@@ -86,6 +91,8 @@ class Group {
     bool clearWhatsappLink = false,
     String? center,
     bool clearCenter = false,
+    int? billingDay,
+    bool clearBillingDay = false,
   }) {
     return Group(
       id: id ?? this.id,
@@ -100,7 +107,16 @@ class Group {
       whatsappLink:
           clearWhatsappLink ? null : (whatsappLink ?? this.whatsappLink),
       center: clearCenter ? null : (center ?? this.center),
+      billingDay:
+          clearBillingDay ? null : (billingDay ?? this.billingDay),
     );
+  }
+
+  /// قيمة خارج 1..28 (بيانات خارجية/تالفة) بتتعامل كـ«زي العام».
+  static int? _readBillingDay(Object? v) {
+    final n = (v as num?)?.toInt();
+    if (n == null || n < 1 || n > 28) return null;
+    return n;
   }
 
   @override

@@ -223,13 +223,8 @@ class ReportController extends GetxController {
     // النشطين بس — نفس استدعاء الداشبورد بالظبط (مصدر حقيقة واحد)، فتطابق
     // كارت «دفعات» في الرئيسية.
     final groupById = <int?, Group>{for (final g in allGroups) g.id: g};
-    final monthLanded = PricingHelper.billingArrears ||
-        monthHasLanded(
-          month: m,
-          now: DateTime.now(),
-          arrears: false,
-          billingDay: PricingHelper.billingDay,
-        );
+    // spec 059 — كل مجموعة بيوم نزولها الفعلي.
+    final monthLandedFor = PricingHelper.monthLandedPredicate(m);
     MonthlyPaymentBreakdown breakdownFor(List<Student> students) =>
         computeMonthlyBreakdown(
           students: students,
@@ -238,7 +233,7 @@ class ReportController extends GetxController {
           allAttendance: allAttendance,
           month: m,
           prevMonth: prevMonth,
-          monthLanded: monthLanded,
+          monthLandedFor: monthLandedFor,
         );
     final breakdown = breakdownFor(allStudents.toList());
 

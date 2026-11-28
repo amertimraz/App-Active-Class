@@ -309,8 +309,63 @@ void main() {
     expect(find.text('بادئة الكود *'), findsOneWidget);
     expect(find.text('مظهر المجموعة'), findsOneWidget);
     expect(find.text('المواعيد الأسبوعية'), findsOneWidget);
+    // spec 059 — خانة يوم نزول المديونية للمجموعة الشهرية (الافتراضي: زي العام).
+    expect(find.text('يوم نزول المديونية'), findsOneWidget);
+    expect(find.textContaining('زي الإعدادات العامة'), findsOneWidget);
+    expect(find.text('يوم محدد'), findsOneWidget);
     await t.tap(find.text('إضافة المجموعة'));
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('مطلوب'), findsWidgets);
+  });
+
+  testWidgets('نموذج المجموعة: يوم النزول مخفي للمجموعة بالحصة (spec 059)',
+      (t) async {
+    _seed();
+    await _openDialog(
+        t,
+        (ctx) => showDialog(
+              context: ctx,
+              builder: (_) => Dialog(
+                backgroundColor: Colors.transparent,
+                child: GroupFormSheet(
+                  group: _groups[1], // بالحصة
+                  existingGroups: _groups,
+                  onSave: (_) async => true,
+                ),
+              ),
+            ),
+        size: const Size(360, 800));
+    expect(find.text('يوم نزول المديونية'), findsNothing);
+  });
+
+  testWidgets('نموذج المجموعة: اختيار يوم محدد وحفظه (spec 059)', (t) async {
+    _seed();
+    Group? saved;
+    await _openDialog(
+        t,
+        (ctx) => showDialog(
+              context: ctx,
+              builder: (_) => Dialog(
+                backgroundColor: Colors.transparent,
+                child: GroupFormSheet(
+                  group: _groups[0], // شهرية، بلا يوم خاص
+                  existingGroups: _groups,
+                  onSave: (g) async {
+                    saved = g;
+                    return true;
+                  },
+                ),
+              ),
+            ),
+        size: const Size(360, 800));
+    await t.ensureVisible(find.text('يوم محدد'));
+    await t.tap(find.text('يوم محدد'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('يوم النزول من كل شهر'), findsOneWidget);
+    await t.ensureVisible(find.text('حفظ التعديلات'));
+    await t.tap(find.text('حفظ التعديلات'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(saved?.billingDay, isNotNull);
+    expect(saved!.billingDay, inInclusiveRange(1, 28));
   });
 }

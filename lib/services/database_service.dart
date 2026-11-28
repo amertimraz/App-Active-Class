@@ -331,6 +331,7 @@ class DatabaseService {
         $COL_GROUP_PRICING_TYPE TEXT DEFAULT 'monthly',
         $COL_GROUP_WHATSAPP_LINK TEXT,
         $COL_GROUP_CENTER TEXT,
+        $COL_GROUP_BILLING_DAY INTEGER,
         $COL_SYNC_UPDATED_AT TEXT,
         $COL_SYNC_REMOTE_ID TEXT
       )
@@ -959,6 +960,14 @@ class DatabaseService {
       try {
         await db.execute('UPDATE $TABLE_ATTENDANCE SET $COL_ATTENDANCE_RECITATION = -1 '
             'WHERE $COL_ATTENDANCE_RECITATION = 0');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 46) {
+      // spec 059 — يوم نزول المديونية لكل مجموعة (null = زي الإعدادات العامة).
+      try {
+        await db.execute(
+            'ALTER TABLE $TABLE_GROUPS ADD COLUMN $COL_GROUP_BILLING_DAY INTEGER');
       } catch (_) {}
     }
 

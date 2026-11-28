@@ -108,6 +108,9 @@ MonthlyPaymentBreakdown computeMonthlyBreakdown({
   // spec 045 — شهر لسه ما نزلش (الجاري قبل يوم نزول المديونية): المستحق
   // والمحصّل بيتعرضوا زي الأول، لكن مفيش حد بيتحسب "لم يدفع/متأخر" فيه.
   bool monthLanded = true,
+  // spec 059 — لو اتبعتت: بتتسأل لكل طالب بمجموعته (يوم نزول مختلف لكل
+  // مجموعة) وبتحل محل [monthLanded] الواحدة.
+  bool Function(Group? group)? monthLandedFor,
 }) {
   double expected = 0;
   double collected = 0;
@@ -175,7 +178,8 @@ MonthlyPaymentBreakdown computeMonthlyBreakdown({
     // paidThisMonth الكامل (شامل الإسقاط) عشان طالب اتسقطت مديونيته
     // ميفضلش ظاهر كـ"متأخر".
     final shortfall = dueThisMonth - paidThisMonth;
-    final isUnpaid = monthLanded && shortfall > 0.5;
+    final landed = monthLandedFor != null ? monthLandedFor(group) : monthLanded;
+    final isUnpaid = landed && shortfall > 0.5;
     if (isUnpaid) {
       unpaidEntries.add(UnpaidStudentEntry(student: s, amountDue: shortfall));
     }
@@ -620,13 +624,8 @@ class DashboardController extends GetxController {
       month: month,
       prevMonth: prevMonth,
       // المؤخّر ما بيغيّرش الكارت (قرار spec 036)، فاليوم بيأثر في المقدّم بس.
-      monthLanded: PricingHelper.billingArrears ||
-          monthHasLanded(
-            month: month,
-            now: DateTime.now(),
-            arrears: false,
-            billingDay: PricingHelper.billingDay,
-          ),
+      // spec 059 — كل مجموعة بيوم نزولها الفعلي.
+      monthLandedFor: PricingHelper.monthLandedPredicate(month),
     );
     final expected = breakdown.expected;
     final collected = breakdown.collected;

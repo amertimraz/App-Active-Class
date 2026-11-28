@@ -39,7 +39,7 @@ const double BORDER_RADIUS_LARGE = 16.0;
 
 // Database
 const String DATABASE_NAME = 'active_class.db';
-const int DATABASE_VERSION = 45;
+const int DATABASE_VERSION = 46;
 
 // Table Names
 const String TABLE_GROUPS = 'groups';
@@ -133,6 +133,9 @@ const String COL_GROUP_PRICING_TYPE = 'pricing_type'; // monthly / per_session
 const String COL_GROUP_WHATSAPP_LINK = 'whatsapp_link';
 // اسم السنتر اللي المجموعة تابعة له (اختياري، مُزامَن) — v44. تنظيم وفلترة بس.
 const String COL_GROUP_CENTER = 'center';
+// spec 059 — يوم نزول المديونية الخاص بالمجموعة (1..28، null = زي الإعدادات
+// العامة) — v46، مُزامَن.
+const String COL_GROUP_BILLING_DAY = 'billing_day';
 
 // Column Names - Students
 const String COL_STUDENT_ID = 'id';
