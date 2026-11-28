@@ -162,23 +162,34 @@ class _QRScannerAttendancePageState extends State<QRScannerAttendancePage>
   }
 
   // ── Handle QR scan ───────────────────────────────────────────────
+  // spec: كود فشل مسحه (مش موجود/مؤرشف): ماننفّذوش تاني قبل ثواني — الكاميرا لسه
+  // شايفاه، وإعادة المحاولة كل لحظة كانت بتكرر الخطأ والصوت.
+  String? _lastFailedCode;
+  DateTime? _lastFailedAt;
+
   Future<void> _handleQR(String qr, {bool fromHardware = false}) async {
     if (qrCtrl.isProcessing.value) return;
     final now = DateTime.now();
     if (_lastScan == qr &&
         _lastScanAt != null &&
         now.difference(_lastScanAt!).inMilliseconds < 1500) return;
+    if (_lastFailedCode == qr &&
+        _lastFailedAt != null &&
+        now.difference(_lastFailedAt!).inSeconds < 4) return;
     _lastScan   = qr;
     _lastScanAt = now;
-    await _safeStopScanner();
     await qrCtrl.handleScan(qr);
     if (!mounted) return;
 
     if (qrCtrl.scannedStudent.value == null) {
+      // الكاميرا بتفضل شغالة (إيقافها وتشغيلها كان بيعمل وميض أسود)،
+      // ونتجاهل نفس الكود الفاشل 4 ثواني.
+      _lastFailedCode = qr;
+      _lastFailedAt = DateTime.now();
       HapticFeedback.vibrate();
       SoundHelper.scanError();
-      _safeStartScanner();
     } else {
+      await _safeStopScanner();
       HapticFeedback.selectionClick();
       SoundHelper.scanSuccess();
       if (fromHardware && mounted) {

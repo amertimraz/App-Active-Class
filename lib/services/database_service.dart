@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
+import 'package:active_class/utils/student_code_match.dart';
 import 'package:active_class/core/platform/db_factory.dart';
 import 'package:active_class/config/constants.dart';
 import 'package:active_class/utils/merge_plan.dart';
@@ -1557,6 +1558,26 @@ class DatabaseService {
     );
     if (result.isEmpty) return null;
     return Student.fromMap(result.first);
+  }
+
+  /// بحث متسامح لماسحات QR/الباركود: تطابق تام الأول، وبعدين بتجاهل المسافات
+  /// واختلاف حالة الحروف (كارت مطبوع قديم "G8- m07" وكود الطالب "G8-m07").
+  /// لو الكود المتسامح طابق أكتر من طالب مابنختارش واحد (null) عشان مانسجّل
+  /// حضور/دفع لطالب غلط. فحص تكرار الكود عند الإضافة/التعديل بيفضل تطابق تام.
+  Future<Student?> getStudentByCodeLoose(String code) async {
+    final exact = await getStudentByCode(code.trim());
+    if (exact != null) return exact;
+    final key = studentCodeKey(code);
+    if (key.isEmpty) return null;
+    final db = await database;
+    final rows = await db.query(
+      TABLE_STUDENTS,
+      where: "LOWER(REPLACE($COL_STUDENT_CODE, ' ', '')) = ?",
+      whereArgs: [key],
+      limit: 2,
+    );
+    if (rows.length != 1) return null;
+    return Student.fromMap(rows.first);
   }
 
   Future<int> updateStudent(Student student) async {

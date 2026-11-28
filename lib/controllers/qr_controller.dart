@@ -65,11 +65,11 @@ class QRController extends GetxController {
     }
     isProcessing.value = true;
     try {
-      final student = await _dbService.getStudentByCode(normalized);
+      final student = await _dbService.getStudentByCodeLoose(normalized);
       if (student == null) {
         scannedStudent.value = null;
         _clearPaymentState();
-        ToastHelper.error('الطالب غير موجود لهذا الكود');
+        ToastHelper.error('الطالب غير موجود لهذا الكود ($normalized)');
         return;
       }
       // كود QR مطبوع قديم لسه شغال فعليًا (البحث مش مفلتر) — لو الطالب
