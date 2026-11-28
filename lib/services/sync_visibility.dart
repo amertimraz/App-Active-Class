@@ -86,6 +86,17 @@ class MemberVisibility {
   }
 }
 
+/// spec 059 — يوم نزول المديونية على السيرفر يختلف عن المحلي؟ (null = «زي العام»،
+/// وأي قيمة خارج 1..28 بتتعامل كـnull).
+bool billingDayDiffers(Object? remote, Object? local) {
+  int? norm(Object? v) {
+    final n = (v is num) ? v.toInt() : int.tryParse('${v ?? ''}');
+    return (n == null || n < 1 || n > 28) ? null : n;
+  }
+
+  return norm(remote) != norm(local);
+}
+
 /// السنتر على السيرفر يختلف عن المحلي (بعد تطبيع: trim + دمج المسافات، وفاضي = null)؟
 bool centerDiffers(Object? remote, Object? local) {
   String? norm(Object? v) {

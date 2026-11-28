@@ -722,6 +722,8 @@ class SyncEngine with WidgetsBindingObserver {
           'pricing_type': payload[COL_GROUP_PRICING_TYPE],
           'whatsapp_link': payload[COL_GROUP_WHATSAPP_LINK],
           'center': payload[COL_GROUP_CENTER],
+          // spec 059 — يوم نزول المديونية (null = زي الإعدادات العامة)
+          'billing_day': payload[COL_GROUP_BILLING_DAY],
         };
       case TABLE_STUDENTS:
         final groupLocalId = payload[COL_STUDENT_GROUP_ID] as int?;
@@ -1753,7 +1755,14 @@ class SyncEngine with WidgetsBindingObserver {
         final centerGap = table == TABLE_GROUPS &&
             centerDiffers(remote['center'], localRow[COL_GROUP_CENTER]) &&
             !await _hasPendingLocalChange(db, table, localRow[pkCol] as int);
+        // spec 059 — نفس الفكرة لـ«يوم نزول المديونية»: نسخة المساعد القديمة
+        // سحبت الصف قبل ما تعرف العمود، فاليوم فاضي والطابع متساوي → نطبّق السيرفر.
+        final billingDayGap = table == TABLE_GROUPS &&
+            billingDayDiffers(
+                remote['billing_day'], localRow[COL_GROUP_BILLING_DAY]) &&
+            !await _hasPendingLocalChange(db, table, localRow[pkCol] as int);
         if (!centerGap &&
+            !billingDayGap &&
             (remoteUpdatedAt.isAtSameMomentAs(localUpdatedAt) ||
                 await _hasPendingLocalChange(
                     db, table, localRow[pkCol] as int))) {
@@ -2155,6 +2164,7 @@ class SyncEngine with WidgetsBindingObserver {
           COL_GROUP_PRICING_TYPE: remote['pricing_type'],
           COL_GROUP_WHATSAPP_LINK: remote['whatsapp_link'],
           COL_GROUP_CENTER: remote['center'],
+          COL_GROUP_BILLING_DAY: remote['billing_day'],
           COL_SYNC_UPDATED_AT: updatedAt,
           COL_SYNC_REMOTE_ID: remote['id'],
         };

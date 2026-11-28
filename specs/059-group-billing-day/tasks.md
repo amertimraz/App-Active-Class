@@ -97,17 +97,17 @@ description: "Task list for يوم نزول المديونية لكل مجموع
 
 ### Tests for User Story 4
 
-- [ ] T022 [P] [US4] في `supabase/tests/group_billing_day_owner_only_test.sql` (جديد) على نمط `supabase/tests/group_center_owner_only_test.sql`: مالك يعدّل ✓، مساعد تعديل يرجع القديم ✓، مساعد مجموعة جديدة ⟹ `null` ✓، `check` يرفض 0 و29 ✓
-- [ ] T023 [P] [US4] في `test/group_billing_day_sync_test.dart` (جديد) على نمط `test/group_center_test.dart`: دالة `billingDayDiffers` (null مقابل null، رقم مقابل null، رقمين مختلفين) وحمولة الـpush/pull بتحمل `billing_day` بما فيه `null`
+- [x] T022 [P] [US4] في `supabase/tests/group_billing_day_owner_only_test.sql` (جديد) على نمط `supabase/tests/group_center_owner_only_test.sql`: مالك يعدّل ✓، مساعد تعديل يرجع القديم ✓، مساعد مجموعة جديدة ⟹ `null` ✓، `check` يرفض 0 و29 ✓
+- [x] T023 [P] [US4] في `test/group_billing_day_sync_test.dart` (جديد) على نمط `test/group_center_test.dart`: دالة `billingDayDiffers` (null مقابل null، رقم مقابل null، رقمين مختلفين) وحمولة الـpush/pull بتحمل `billing_day` بما فيه `null`
 
 ### Implementation for User Story 4
 
-- [ ] T024 [US4] في `supabase/migration_group_billing_day.sql` (جديد): `alter table public.groups add column if not exists billing_day integer check (billing_day is null or billing_day between 1 and 28);` مع الرأس التحذيري بنمط `migration_group_center.sql`
-- [ ] T025 [US4] في `supabase/migration_group_billing_day_owner_only.sql` (جديد): دالة `guard_group_billing_day` والـtrigger حسب [contracts/sync-payload.md](contracts/sync-payload.md) بنمط `migration_group_center_owner_only.sql`
-- [ ] T026 [US4] طبّق T024 ثم T025 على السيرفر عبر SSH (بدور `supabase_admin`) وشغّل T022 عليه وتأكد إنه عدّى؛ سجّل النتيجة. **قبل أي إصدار**
-- [ ] T027 [US4] في `lib/services/sync_visibility.dart`: ضيف `billingDayDiffers(Object? remote, Object? local)` (null/قيمة، بتطبيع الأرقام)
-- [ ] T028 [US4] في `lib/services/sync_engine.dart`: ضيف `'billing_day': payload[COL_GROUP_BILLING_DAY]` في push المجموعة (~724) و`COL_GROUP_BILLING_DAY: remote['billing_day']` في pull (~2157)، وضيف شرط فجوة `billingDayGap` جنب `centerGap` (~1753) بنفس المنطق
-- [ ] T029 [US4] في `lib/views/groups/group_form/group_form_sheet.dart`: خانة اليوم تظهر للمساعد لكن مقفولة (بنفس نمط قفل السنتر للمساعد عبر `TeamModeService().isAssistant`)
+- [x] T024 [US4] في `supabase/migration_group_billing_day.sql` (جديد): `alter table public.groups add column if not exists billing_day integer check (billing_day is null or billing_day between 1 and 28);` مع الرأس التحذيري بنمط `migration_group_center.sql`
+- [x] T025 [US4] في `supabase/migration_group_billing_day_owner_only.sql` (جديد): دالة `guard_group_billing_day` والـtrigger حسب [contracts/sync-payload.md](contracts/sync-payload.md) بنمط `migration_group_center_owner_only.sql`
+- [x] T026 [US4] طبّق T024 ثم T025 على السيرفر عبر SSH (بدور `supabase_admin`) وشغّل T022 عليه وتأكد إنه عدّى؛ سجّل النتيجة. **قبل أي إصدار**
+- [x] T027 [US4] في `lib/services/sync_visibility.dart`: ضيف `billingDayDiffers(Object? remote, Object? local)` (null/قيمة، بتطبيع الأرقام)
+- [x] T028 [US4] في `lib/services/sync_engine.dart`: ضيف `'billing_day': payload[COL_GROUP_BILLING_DAY]` في push المجموعة (~724) و`COL_GROUP_BILLING_DAY: remote['billing_day']` في pull (~2157)، وضيف شرط فجوة `billingDayGap` جنب `centerGap` (~1753) بنفس المنطق
+- [x] T029 [US4] في `lib/views/groups/group_form/group_form_sheet.dart`: خانة اليوم تظهر للمساعد لكن مقفولة (بنفس نمط قفل السنتر للمساعد عبر `TeamModeService().isAssistant`)
 
 **Checkpoint**: مدرس ومساعد بيشوفوا نفس الأرقام، والنسخ القديمة بتتجاهل العمود.
 
