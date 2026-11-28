@@ -131,8 +131,10 @@ class _QRScannerPaymentPageState extends State<QRScannerPaymentPage>
         _session.hydrateOnce(const []);
         return;
       }
+      // من قاعدة البيانات مباشرة مش من studentController: لو الشاشة اتفتحت
+      // قبل ما قايمة الطلاب تتحمّل كانت كل الأسماء بتطلع «طالب».
       final byId = {
-        for (final s in studentController.students) s.id: s,
+        for (final s in await _db.getAllStudents()) s.id: s,
       };
       final entries = today.map((p) {
         final s = byId[p.studentId];
