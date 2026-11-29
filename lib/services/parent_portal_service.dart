@@ -551,11 +551,17 @@ class ParentPortalService {
     // المديونية المتراكمة المحسوبة زي التطبيق بالظبط (بتاخد نظام التحصيل
     // والحساب النسبي من إعدادات PricingHelper) — عشان "المتبقّي" في
     // البوابة يطابق اللي المدرس شايفه (spec 012).
-    final accumulatedDebt = PricingHelper.accumulatedDebt(
+    // spec 059 — بعد مهلة السماح: الشهر اللي لسه جوه المهلة مبيظهرش كمديونية
+    // لولي الأمر (نفس اللي المدرس شايفه في صفحة الطالب).
+    final graceDays = Get.isRegistered<SettingsController>()
+        ? Get.find<SettingsController>().paymentGraceDays.value
+        : 0;
+    final accumulatedDebt = PricingHelper.graceAwareDebt(
       student: student,
       group: group,
       allAttendance: attendance,
       payments: payments,
+      graceDays: graceDays,
       siblingGroupMembers: allStudents.isEmpty ? null : allStudents,
     );
 

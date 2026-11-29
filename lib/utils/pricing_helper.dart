@@ -334,26 +334,55 @@ class PricingHelper {
     required int graceDays,
     List<Student>? siblingGroupMembers,
   }) {
+    return graceAwareDebt(
+          student: student,
+          group: group,
+          allAttendance: allAttendance,
+          payments: payments,
+          graceDays: graceDays,
+          siblingGroupMembers: siblingGroupMembers,
+        ) >
+        0;
+  }
+
+  /// الشهر اللي المديونية «المعروضة» بتتحسب لحد عنده بعد مهلة السماح: لو لسه
+  /// جوه المهلة، الشهر اللي لسه نازل مديونيته (الجاري في المقدّم، والسابق في
+  /// المؤخّر — spec 059) مبيتحسبش لحد ما المهلة تخلص. يوم النزول (يوم المجموعة
+  /// لو موجود) هو أول يوم مهلة (عند 1 = زي الأول بالظبط).
+  static DateTime graceAwareLastMonth(Group? group, int graceDays) {
     final now = clock();
-    // spec 045/059 — يوم النزول (يوم المجموعة لو موجود) هو أول يوم مهلة (عند 1 = زي الأول بالظبط).
     final withinGrace = withinGraceWindow(
       now: now,
       graceDays: graceDays,
       arrears: billingArrears,
       billingDay: billingDayFor(group),
     );
-    final lastMonth = withinGrace
-        ? DateTime(now.year, now.month - 1, 1)
-        : DateTime(now.year, now.month, 1);
+    if (!withinGrace) return DateTime(now.year, now.month, 1);
+    // المؤخّر (للشهري): الشهر اللي لسه نازل هو السابق، فبنستثنيه ويفضل اللي قبله.
+    final skip = (billingArrears && !(group?.isPerSession ?? false)) ? 2 : 1;
+    return DateTime(now.year, now.month - skip, 1);
+  }
+
+  /// المديونية اللي بتتعرض (لطالب أو لولي أمر): زي [accumulatedDebt] لكن من غير
+  /// الشهر اللي لسه جوه مهلة السماح. هي نفسها اللي بتحدد «متأخر» ([isOverdue])،
+  /// فالشارة والرقم المعروض وبوابة ولي الأمر دايمًا متفقين. مهلة 0 = نفس
+  /// [accumulatedDebt] بالظبط.
+  static double graceAwareDebt({
+    required Student student,
+    required Group? group,
+    required List<Attendance> allAttendance,
+    required List<Payment> payments,
+    required int graceDays,
+    List<Student>? siblingGroupMembers,
+  }) {
     return _remainingThrough(
-          student: student,
-          group: group,
-          allAttendance: allAttendance,
-          payments: payments,
-          lastMonth: lastMonth,
-          siblingGroupMembers: siblingGroupMembers,
-        ) >
-        0;
+      student: student,
+      group: group,
+      allAttendance: allAttendance,
+      payments: payments,
+      lastMonth: graceAwareLastMonth(group, graceDays),
+      siblingGroupMembers: siblingGroupMembers,
+    );
   }
 
   static double _remainingThrough({

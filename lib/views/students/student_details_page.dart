@@ -538,14 +538,27 @@ class _StudentDetailsPageState extends State<StudentDetailsPage>
         final totalPaid = studentPays
             .where((p) => p.isCollection)
             .fold<double>(0.0, (sum, p) => sum + p.amount);
-        final accumulatedDebt = PricingHelper.accumulatedDebt(
+        final siblingMembers = Get.isRegistered<StudentController>()
+            ? Get.find<StudentController>().students
+            : null;
+        // الكامل (للإسقاط) والمعروض بعد مهلة السماح (للكارت والتفاصيل والإيصال).
+        final rawDebt = PricingHelper.accumulatedDebt(
           student: s,
           group: _group,
           allAttendance: studentAtts,
           payments: studentPays,
-          siblingGroupMembers: Get.isRegistered<StudentController>()
-              ? Get.find<StudentController>().students
-              : null,
+          siblingGroupMembers: siblingMembers,
+        );
+        final graceDays = Get.isRegistered<SettingsController>()
+            ? Get.find<SettingsController>().paymentGraceDays.value
+            : 0;
+        final accumulatedDebt = PricingHelper.graceAwareDebt(
+          student: s,
+          group: _group,
+          allAttendance: studentAtts,
+          payments: studentPays,
+          graceDays: graceDays,
+          siblingGroupMembers: siblingMembers,
         );
 
         return NestedScrollView(
@@ -615,6 +628,8 @@ class _StudentDetailsPageState extends State<StudentDetailsPage>
                       payments: studentPays,
                       totalPaid: totalPaid,
                       accumulatedDebt: accumulatedDebt,
+                      rawDebt: rawDebt,
+                      graceDays: graceDays,
                       accentColor: primary)
                   : const LockedSectionPlaceholder(),
             ],
@@ -1958,6 +1973,9 @@ class _PaymentsTab extends StatelessWidget {
   final List<Payment> payments;
   final double totalPaid;
   final double accumulatedDebt;
+  // الكامل بدون مهلة السماح (لإسقاط المديونية) + أيام المهلة (لتفاصيل المديونية).
+  final double rawDebt;
+  final int graceDays;
   final Color accentColor;
 
   const _PaymentsTab({
@@ -1968,6 +1986,8 @@ class _PaymentsTab extends StatelessWidget {
     required this.payments,
     required this.totalPaid,
     required this.accumulatedDebt,
+    required this.rawDebt,
+    required this.graceDays,
     required this.accentColor,
   });
 
@@ -1981,7 +2001,7 @@ class _PaymentsTab extends StatelessWidget {
         return AlertDialog(
           title: const Text('إسقاط المديونية'),
           content: Text(
-            'هيتم تسجيل إسقاط بمبلغ ${accumulatedDebt.toStringAsFixed(0)} ج '
+            'هيتم تسجيل إسقاط بمبلغ ${rawDebt.toStringAsFixed(0)} ج '
             'وتصفير مديونية الطالب بالكامل.\n\n'
             'الإجراء ده مش بيترجع فيه تلقائيًا — لو حصل غلط، الحل الوحيد '
             'هو حذف عملية "إسقاط مديونية" يدويًا من سجل المدفوعات.',
@@ -2068,6 +2088,7 @@ class _PaymentsTab extends StatelessWidget {
       allAttendance: allAttendance,
       payments: payments,
       siblingGroupMembers: siblingGroupMembers,
+      graceDays: graceDays,
     ).unpaidMonths;
     if (rows.isEmpty) return const SizedBox.shrink();
     return Padding(

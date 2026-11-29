@@ -67,8 +67,14 @@ class StudentStatement {
     required List<Payment> payments,
     List<Student>? siblingGroupMembers,
     DateTime? now,
+    // spec 059 — لو اتبعتت (> 0)، الشهر اللي لسه جوه مهلة السماح مبيتحسبش
+    // (تفاصيل المديونية المعروضة). صفر = كشف الحساب الكامل زي الأول.
+    int graceDays = 0,
   }) {
     final today = now ?? DateTime.now();
+    final graceLimit = graceDays > 0
+        ? PricingHelper.graceAwareLastMonth(group, graceDays)
+        : null;
     final collections = payments.where((p) => p.isCollection).toList();
     final writeOffs = payments.where((p) => p.isWriteOff).toList();
     var collLeft = collections.fold(0.0, (s, p) => s + p.amount);
@@ -88,7 +94,9 @@ class StudentStatement {
           student: student,
           group: group,
           allAttendance: allAttendance,
-          month: cursor,
+          month: (graceLimit != null && cursor.isAfter(graceLimit))
+              ? graceLimit
+              : cursor,
           siblingGroupMembers: siblingGroupMembers,
         );
         final due = (cum - prevCum).clamp(0.0, double.infinity).toDouble();
