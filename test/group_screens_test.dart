@@ -23,6 +23,7 @@ import 'package:active_class/models/group_model.dart';
 import 'package:active_class/models/student_model.dart';
 import 'package:active_class/views/groups/group_details_page.dart';
 import 'package:active_class/views/groups/group_form/group_form_sheet.dart';
+import 'package:active_class/views/groups/group_widgets.dart' show PickerSheet;
 
 final _groups = [
   Group(
@@ -360,12 +361,18 @@ void main() {
         size: const Size(360, 800));
     await t.ensureVisible(find.text('يوم محدد'));
     await t.tap(find.text('يوم محدد'));
-    await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('يوم النزول من كل شهر'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 600)); // نخلّي حركة الشيت تخلص
+    // الضغطة بتفتح لوحة الأيام على طول
+    expect(find.text('اختر يوم نزول المديونية'), findsOneWidget);
+    await t.tap(find.descendant(
+        of: find.byType(PickerSheet), matching: find.text('15')));
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('يوم محدد: 15'), findsOneWidget);
     await t.ensureVisible(find.text('حفظ التعديلات'));
     await t.tap(find.text('حفظ التعديلات'));
     await t.pump(const Duration(milliseconds: 300));
-    expect(saved?.billingDay, isNotNull);
-    expect(saved!.billingDay, inInclusiveRange(1, 28));
+    expect(saved?.billingDay, 15);
   });
 }

@@ -220,6 +220,61 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     );
   }
 
+  /// منتقي اليوم (1..28) — بيفتح لوحة أرقام بدل ما يستنى المدرس يدوّر على قايمة.
+  Future<void> _pickBillingDay() async {
+    final t = context.tokens;
+    final current = _billingDay;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => PickerSheet(
+        title: 'اختر يوم نزول المديونية',
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var d = kBillingDayMin; d <= kBillingDayMax; d++)
+              Semantics(
+                button: true,
+                selected: current == d,
+                label: 'يوم $d',
+                child: Material(
+                  color: current == d ? t.board : t.surface,
+                  shape: CircleBorder(
+                      side: BorderSide(
+                          color: current == d ? t.board : t.line)),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.of(ctx).pop(d),
+                    child: SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Center(
+                        child: Text('$d',
+                            style: AppType.label.copyWith(
+                                color: current == d ? t.boardInk : t.ink)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _billingDay = picked);
+  }
+
+  /// الخانة مقفولة (تحصيل مؤخّر أو حساب مساعد): نشرح السبب بدل ما الضغطة متعملش حاجة.
+  void _explainBillingDayLocked() {
+    ToastHelper.info(
+      PricingHelper.billingArrears
+          ? 'يوم نزول المديونية مش بيشتغل مع التحصيل المؤخّر. اقفل «تحصيل مؤخّر» من الإعدادات الأول.'
+          : 'يوم نزول المديونية بيضبطه المدرس بس.',
+    );
+  }
+
   Widget _buildBillingDayPicker() {
     final t = context.tokens;
     final arrears = PricingHelper.billingArrears;
@@ -249,37 +304,22 @@ class GroupFormSheetState extends State<GroupFormSheet> {
           _choiceChip(
             'زي الإعدادات العامة (اليوم $globalDay)',
             !custom,
-            locked ? null : () => setState(() => _billingDay = null),
+            locked
+                ? _explainBillingDayLocked
+                : () => setState(() => _billingDay = null),
           ),
           _choiceChip(
-            'يوم محدد',
+            custom ? 'يوم محدد: $day' : 'يوم محدد',
             custom,
             locked
-                ? null
-                : () => setState(() =>
-                    _billingDay ??= globalDay > 1 ? globalDay : 10),
+                ? _explainBillingDayLocked
+                : () {
+                    // أول ضغطة بتفتح لوحة الأيام على طول؛ والضغط تاني بيغيّر اليوم.
+                    _billingDay ??= globalDay > 1 ? globalDay : 10;
+                    _pickBillingDay();
+                  },
           ),
         ]),
-        if (custom) ...[
-          const SizedBox(height: 8),
-          IgnorePointer(
-            ignoring: locked,
-            child: Opacity(
-              opacity: locked ? 0.5 : 1,
-              child: DropdownButtonFormField<int>(
-                value: _billingDay,
-                isDense: true,
-                decoration: const InputDecoration(
-                    labelText: 'يوم النزول من كل شهر', isDense: true),
-                items: [
-                  for (var d = kBillingDayMin; d <= kBillingDayMax; d++)
-                    DropdownMenuItem(value: d, child: Text('يوم $d')),
-                ],
-                onChanged: (v) => setState(() => _billingDay = v),
-              ),
-            ),
-          ),
-        ],
         const SizedBox(height: 6),
         Text(
           arrears
