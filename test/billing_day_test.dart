@@ -8,6 +8,7 @@ import 'package:active_class/utils/pricing_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  arrearsDaySpec();
   DateTime oct(int d) => DateTime(2026, 10, d, 12);
   final req = DateTime(2026, 10, 1);
   final sep = DateTime(2026, 9, 1);
@@ -27,11 +28,10 @@ void main() {
   });
 
   group('effectiveBillingDayFor — spec 059', () {
-    int e({int? g, bool perSession = false, bool arrears = false, int global = 10}) =>
+    int e({int? g, bool perSession = false, int global = 10}) =>
         effectiveBillingDayFor(
             groupBillingDay: g,
             isPerSession: perSession,
-            arrears: arrears,
             globalBillingDay: global);
 
     test('بلا يوم خاص → العام', () {
@@ -41,9 +41,8 @@ void main() {
     test('اليوم الخاص بيتقدّم على العام', () {
       expect(e(g: 15, global: 10), 15);
     });
-    test('بالحصة والمؤخّر → 1', () {
+    test('بالحصة → 1', () {
       expect(e(g: 15, perSession: true), 1);
-      expect(e(g: 15, arrears: true), 1);
     });
     test('قيمة خارج النطاق تتقص', () {
       expect(e(g: 0, global: 10), 1);
@@ -78,9 +77,14 @@ void main() {
     test('شهر مستقبلي قبل يوم النزول → الشهر السابق للجاري', () {
       expect(eff(oct(5), 10, r: DateTime(2026, 12, 1)), sep);
     });
-    test('المؤخّر يتجاهل اليوم: آخر شهر مكتمل دايمًا', () {
-      expect(eff(oct(5), 10, arrears: true), sep);
+    test('المؤخّر (spec 059): الشهر السابق من يوم النزول، وإلا اللي قبله', () {
+      final aug = DateTime(2026, 8, 1);
+      expect(eff(oct(5), 10, arrears: true), aug); // لسه قبل يوم 10
+      expect(eff(oct(10), 10, arrears: true), sep);
       expect(eff(oct(20), 10, arrears: true), sep);
+    });
+    test('المؤخّر عند يوم 1 = السلوك القديم (آخر شهر مكتمل دايمًا)', () {
+      expect(eff(oct(1), 1, arrears: true), sep);
       expect(eff(oct(20), 1, arrears: true), sep);
     });
     test('يناير: الشهر السابق = ديسمبر السنة اللي فاتت', () {
@@ -120,9 +124,15 @@ void main() {
       expect(w(5, 3, 10), false);
       expect(w(9, 3, 10), false);
     });
-    test('المؤخّر يتجاهل اليوم', () {
-      expect(w(3, 3, 10, arrears: true), true);
-      expect(w(4, 3, 10, arrears: true), false);
+    test('المؤخّر عند يوم 1 = القديم (يوم 1..grace)', () {
+      expect(w(3, 3, 1, arrears: true), true);
+      expect(w(4, 3, 1, arrears: true), false);
+    });
+    test('المؤخّر بيوم نزول: المهلة بتبدأ منه (spec 059)', () {
+      expect(w(3, 3, 10, arrears: true), false); // قبل يوم النزول
+      expect(w(10, 3, 10, arrears: true), true);
+      expect(w(12, 3, 10, arrears: true), true);
+      expect(w(13, 3, 10, arrears: true), false);
     });
   });
 
@@ -176,6 +186,7 @@ void main() {
       PricingHelper.billingDay = 1;
       PricingHelper.billingArrears = false;
       PricingHelper.prorateFirstMonth = false;
+      PricingHelper.clock = DateTime.now;
     });
 
     final now = DateTime.now();
@@ -214,12 +225,17 @@ void main() {
       expect(due(), 200);
     });
 
-    test('المؤخّر يتجاهل اليوم: دايمًا 100', () {
+    test('المؤخّر: عند يوم 1 دايمًا 100، وبيوم نزول بيتأخر الشهر السابق (spec 059)',
+        () {
       PricingHelper.billingArrears = true;
       PricingHelper.billingDay = 1;
       expect(due(), 100);
       PricingHelper.billingDay = 20;
+      // بعد يوم 20: الشهر السابق نزل. قبله: لسه (الطالب بدأ الشهر السابق).
+      PricingHelper.clock = () => DateTime(now.year, now.month, 25);
       expect(due(), 100);
+      PricingHelper.clock = () => DateTime(now.year, now.month, 10);
+      expect(due(), 0);
     });
 
     test('isOverdue: دين الشهر الجاري بس قبل يوم النزول → مش متأخر', () {
@@ -250,6 +266,38 @@ void main() {
               payments: const <Payment>[],
               graceDays: 0),
           true);
+    });
+  });
+}
+
+// ── spec 059: مؤخّر + يوم نزول ───────────────────────────────────────
+void arrearsDaySpec() {
+  group('lastLandedMonthInArrears / monthHasLanded — مؤخّر + يوم', () {
+    DateTime oct(int d) => DateTime(2026, 10, d, 12);
+    final aug = DateTime(2026, 8, 1);
+    final sep = DateTime(2026, 9, 1);
+    final octM = DateTime(2026, 10, 1);
+
+    test('آخر شهر نزل: قبل اليوم = قبل السابق، من اليوم = السابق', () {
+      expect(lastLandedMonthInArrears(now: oct(9), billingDay: 10), aug);
+      expect(lastLandedMonthInArrears(now: oct(10), billingDay: 10), sep);
+      expect(lastLandedMonthInArrears(now: oct(1), billingDay: 1), sep);
+    });
+    test('يناير: الشهر السابق ديسمبر، وقبله نوفمبر', () {
+      final jan = DateTime(2027, 1, 5, 12);
+      expect(lastLandedMonthInArrears(now: jan, billingDay: 10),
+          DateTime(2026, 11, 1));
+      expect(lastLandedMonthInArrears(now: jan, billingDay: 3),
+          DateTime(2026, 12, 1));
+    });
+    test('monthHasLanded مؤخّر: السابق من يوم النزول، والجاري لأ، الأقدم دايمًا', () {
+      bool l(DateTime m, int d, int day) =>
+          monthHasLanded(month: m, now: oct(d), arrears: true, billingDay: day);
+      expect(l(sep, 9, 10), false);
+      expect(l(sep, 10, 10), true);
+      expect(l(aug, 5, 10), true);
+      expect(l(octM, 28, 10), false);
+      expect(l(sep, 1, 1), true); // عند 1 = القديم
     });
   });
 }

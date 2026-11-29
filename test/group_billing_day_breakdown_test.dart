@@ -77,6 +77,21 @@ void main() {
     expect(r.unpaidEntries.map((e) => e.student.id).toSet(), {3});
   });
 
+  test('مؤخّر (spec 059): الشهر السابق بيستنى يوم نزول المجموعة، والباقي زي ما هو',
+      () {
+    PricingHelper.billingArrears = true;
+    // نعرض سبتمبر (الشهر السابق) يوم 12 أكتوبر: مجموعة 15 لسه، مجموعة 10 والعام نزلوا.
+    PricingHelper.clock = () => DateTime(2026, 10, 12, 12);
+    final p = PricingHelper.monthLandedPredicate(DateTime(2026, 9, 1));
+    expect(p(groups[1]), true); // يوم 10
+    expect(p(groups[2]), false); // يوم 15
+    expect(p(groups[3]), true); // العام 1
+    // الجاري في المؤخّر ما بيتغيّرش (قرار spec 036)
+    final cur = PricingHelper.monthLandedPredicate(DateTime(2026, 10, 1));
+    expect(cur(groups[2]), true);
+    PricingHelper.billingArrears = false;
+  });
+
   test('توافق: كل المجموعات على العام = نتيجة monthLanded الواحدة القديمة', () {
     final plain = {1: g(1), 2: g(2), 3: g(3)};
     for (final global in [1, 10, 20]) {

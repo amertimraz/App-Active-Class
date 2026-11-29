@@ -29,6 +29,12 @@ DateTime defaultCollectionMonth() {
     billingDay: PricingHelper.billingDay,
   );
 
+  // المؤخّر: آخر شهر نزل (الشهر السابق من يوم النزول، وإلا اللي قبله).
+  if (PricingHelper.billingArrears) {
+    return lastLandedMonthInArrears(
+        now: now, billingDay: PricingHelper.billingDay);
+  }
+
   if (earlyInMonth) {
     // Dart بينرمل الشهر 0 → ديسمبر السنة اللي فاتت
     return DateTime(now.year, now.month - 1, 1);

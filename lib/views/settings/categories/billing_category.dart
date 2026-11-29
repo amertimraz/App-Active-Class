@@ -145,7 +145,9 @@ class _BillingCategoryPage extends StatelessWidget {
               final arrears = settings.billingArrears.value;
               final d = settings.billingDay.value;
               final preview = arrears
-                  ? 'غير مستخدم مع التحصيل المؤخّر — الشهر بينزل بعد ما يخلص'
+                  ? (d == 1
+                      ? 'الشهر بينزل أول الشهر اللي بعده (الافتراضي)'
+                      : 'الشهر بينزل يوم $d من الشهر اللي بعده — قبله مابيظهرش كمديونية')
                   : d == 1
                       ? 'اشتراك الشهر بينزل من أول يوم فيه (الافتراضي)'
                       : 'اشتراك الشهر بينزل يوم $d من كل شهر — قبله مابيظهرش كمديونية';
@@ -164,18 +166,16 @@ class _BillingCategoryPage extends StatelessWidget {
                               x == 1 ? 'من أول الشهر' : 'يوم $x من كل شهر'),
                         ))
                     .toList(),
-                onChanged: arrears
-                    ? null
-                    : (x) async {
-                        if (x == null) return;
-                        await settings.setBillingDay(x);
-                        ToastHelper.success(
-                          x == 1
-                              ? 'الاشتراك بينزل من أول الشهر'
-                              : 'الاشتراك هينزل يوم $x من كل شهر',
-                          title: 'يوم النزول',
-                        );
-                      },
+                onChanged: (x) async {
+                  if (x == null) return;
+                  await settings.setBillingDay(x);
+                  ToastHelper.success(
+                    x == 1
+                        ? 'الاشتراك بينزل من أول الشهر'
+                        : 'الاشتراك هينزل يوم $x من كل شهر',
+                    title: 'يوم النزول',
+                  );
+                },
                 helper: preview +
                     (TeamModeService().isEnabled.value
                         ? '\nفي وضع الفريق: اضبط نفس اليوم على جهاز المساعد.'

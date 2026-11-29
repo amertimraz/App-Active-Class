@@ -129,10 +129,29 @@ void main() {
       expect(debt(g, oct(5)), 0);
       expect(debt(g, oct(25)), 0);
     });
-    test('مؤخّر: اليوم الخاص متجاهل (الجاري مستبعد دايمًا)', () {
+    test('مؤخّر + يوم المجموعة (spec 059): الشهر السابق ينزل من يوم المجموعة', () {
       PricingHelper.billingArrears = true;
-      expect(debt(grp(billingDay: 1), oct(28)), 100);
-      expect(debt(grp(billingDay: 15), oct(28)), 100);
+      // الطالب بدأ سبتمبر: سبتمبر بينزل يوم N من أكتوبر.
+      expect(debt(grp(billingDay: 15), oct(10)), 0); // لسه
+      expect(debt(grp(billingDay: 15), oct(15)), 100); // نزل
+      expect(debt(grp(billingDay: 15), oct(28)), 100); // الجاري مستبعد دايمًا
+    });
+    test('مؤخّر عند اليوم 1 = القديم تمامًا', () {
+      PricingHelper.billingArrears = true;
+      for (final d in [1, 10, 28]) {
+        expect(debt(grp(), oct(d)), 100, reason: 'يوم $d');
+      }
+    });
+    test('مؤخّر: يوم المجموعة بيتقدم على العام', () {
+      PricingHelper.billingArrears = true;
+      PricingHelper.billingDay = 20;
+      expect(debt(grp(billingDay: 5), oct(10)), 100);
+      expect(debt(grp(), oct(10)), 0);
+    });
+    test('مؤخّر + بالحصة: اليوم متجاهل', () {
+      PricingHelper.billingArrears = true;
+      final g = grp(billingDay: 20, type: GroupPricingType.perSession);
+      expect(debt(g, oct(5)), 0);
     });
   });
 }

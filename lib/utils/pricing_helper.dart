@@ -17,34 +17,42 @@ class PricingHelper {
   // بالظبط (مقدّم، بدون حساب نسبي).
   static bool billingArrears = false;
   static bool prorateFirstMonth = false;
-  // spec 045 — يوم نزول المديونية (1..28)؛ 1 = السلوك القديم. بيتجاهله
-  // وضع المؤخّر. راجع lib/utils/billing_day.dart.
+  // spec 045/059 — يوم نزول المديونية (1..28)؛ 1 = السلوك القديم. في المؤخّر
+  // معناه يوم نزول الشهر السابق. راجع lib/utils/billing_day.dart.
   static int billingDay = 1;
 
   /// الساعة اللي الحسابات بتعتمد عليها — قابلة للتبديل في الاختبارات بس.
   static DateTime Function() clock = DateTime.now;
 
   /// spec 059 — اليوم الفعلي لنزول مديونية [group]: يوم المجموعة الخاص لو
-  /// موجود وإلا العام. بالحصة والمؤخّر = 1 (بيتجاهلوا اليوم).
-  /// spec 059 — دالة «هل شهر [month] نزل لمجموعة؟» للشاشات المجمّعة
-  /// (computeMonthlyBreakdown): في وضع المؤخّر الكارت ما بيتغيّرش (قرار
-  /// spec 036)، وغير كده كل مجموعة بيومها الفعلي (الخاص أو العام).
-  static bool Function(Group?) monthLandedPredicate(DateTime month) =>
-      (Group? g) =>
-          billingArrears ||
-          monthHasLanded(
-            month: month,
-            now: clock(),
-            arrears: false,
-            billingDay: billingDayFor(g),
-          );
-
+  /// موجود وإلا العام. بالحصة = 1 (بيتجاهل اليوم). في المؤخّر اليوم معناه يوم
+  /// نزول الشهر السابق (راجع lib/utils/billing_day.dart).
   static int billingDayFor(Group? group) => effectiveBillingDayFor(
         groupBillingDay: group?.billingDay,
         isPerSession: group?.isPerSession ?? false,
-        arrears: billingArrears,
         globalBillingDay: billingDay,
       );
+
+  /// spec 059 — دالة «هل شهر [month] نزل لمجموعة؟» للشاشات المجمّعة
+  /// (computeMonthlyBreakdown). في المقدّم كل مجموعة بيومها الفعلي. في المؤخّر
+  /// الكارت ما بيتغيّرش (قرار spec 036) إلا إن الشهر السابق ما ينزلش قبل
+  /// يوم نزول المجموعة (عند اليوم 1 ما بيتغيّرش أي حاجة).
+  static bool Function(Group?) monthLandedPredicate(DateTime month) =>
+      (Group? g) {
+        final day = billingDayFor(g);
+        final now = clock();
+        if (billingArrears) {
+          final m = DateTime(month.year, month.month, 1);
+          final prev = DateTime(now.year, now.month - 1, 1);
+          return !(m == prev && now.day < day);
+        }
+        return monthHasLanded(
+          month: month,
+          now: now,
+          arrears: false,
+          billingDay: day,
+        );
+      };
 
   // فترات أرشفة الطلاب (studentId → فترات) من سجل أحداث الأرشفة. بتتحدّث
   // من DatabaseService (عند قراءة الطلاب وعند الأرشفة/الاستعادة).

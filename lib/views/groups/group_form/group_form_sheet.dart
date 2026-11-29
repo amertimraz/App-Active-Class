@@ -269,33 +269,35 @@ class GroupFormSheetState extends State<GroupFormSheet> {
   /// الخانة مقفولة (تحصيل مؤخّر أو حساب مساعد): نشرح السبب بدل ما الضغطة متعملش حاجة.
   void _explainBillingDayLocked() {
     ToastHelper.info(
-      PricingHelper.billingArrears
-          ? 'يوم نزول المديونية مش بيشتغل مع التحصيل المؤخّر. اقفل «تحصيل مؤخّر» من الإعدادات الأول.'
-          : 'يوم نزول المديونية بيضبطه المدرس بس.',
+      'يوم نزول المديونية بيضبطه المدرس بس.',
     );
   }
 
   Widget _buildBillingDayPicker() {
     final t = context.tokens;
     final arrears = PricingHelper.billingArrears;
-    // المؤخّر بيتجاهل اليوم، والمساعد بيشوف بس (زي السنتر: المدرس هو اللي بيضبط).
-    final locked = arrears || TeamModeService().isAssistant;
+    // المساعد بيشوف بس (زي السنتر: المدرس هو اللي بيضبط).
+    final locked = TeamModeService().isAssistant;
     final globalDay = clampBillingDay(PricingHelper.billingDay);
     final custom = _billingDay != null;
     final day = _billingDay ?? globalDay;
 
     final now = DateTime.now();
+    // المقدّم: الشهر الجاري بينزل يوم N. المؤخّر: الشهر السابق بينزل يوم N.
     final landed = monthHasLanded(
-      month: DateTime(now.year, now.month, 1),
+      month: arrears
+          ? DateTime(now.year, now.month - 1, 1)
+          : DateTime(now.year, now.month, 1),
       now: now,
-      arrears: false,
+      arrears: arrears,
       billingDay: day,
     );
+    final which = arrears ? 'الشهر الماضي' : 'الشهر الجاري';
     final effect = day == 1
-        ? 'مديونية الشهر الجاري بتنزل من أول الشهر.'
+        ? 'مديونية $which بتنزل من أول الشهر.'
         : landed
-            ? 'مديونية الشهر الجاري ظهرت بالفعل (من يوم $day).'
-            : 'مديونية الشهر الجاري هتظهر من يوم $day.';
+            ? 'مديونية $which ظهرت بالفعل (من يوم $day).'
+            : 'مديونية $which هتظهر من يوم $day.';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,21 +326,13 @@ class GroupFormSheetState extends State<GroupFormSheet> {
           ),
         ])),
         const SizedBox(height: 6),
+        Text(
+          effect,
+          style: AppType.caption.copyWith(color: t.inkSoft),
+        ),
         if (arrears)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.info_outline_rounded, size: 18, color: t.caution),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                'مقفول لأن «تحصيل مؤخّر (بالمنقضي)» شغّال في الإعدادات، واليوم مش بيشتغل معاه. '
-                'اقفله من الإعدادات > الفلوس والتحصيل عشان تقدر تحدد يوم للمجموعة.',
-                style: AppType.caption.copyWith(color: t.caution),
-              ),
-            ),
-          ])
-        else
           Text(
-            effect,
+            'التحصيل المؤخّر شغّال: الاشتراك بينزل يوم $day من الشهر اللي بعده.',
             style: AppType.caption.copyWith(color: t.inkSoft),
           ),
       ],

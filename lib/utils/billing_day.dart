@@ -2,7 +2,11 @@
 //
 // spec 045 — "يوم نزول المديونية": دوال صرفة (بمعامل now) بتحدد امتى
 // اشتراك الشهر الجاري ينزل مديونية على طلاب المجموعات الشهرية. القيمة 1
-// (الافتراضي) = السلوك القديم بالظبط. التحصيل المؤخّر يتجاهل اليوم.
+// (الافتراضي) = السلوك القديم بالظبط.
+//
+// المقدّم: اشتراك الشهر ينزل يوم N من نفس الشهر.
+// المؤخّر (spec 059): اشتراك الشهر ينزل يوم N من **الشهر اللي بعده** (أغسطس
+// ينزل يوم N في سبتمبر). عند N=1 ده بالظبط سلوك المؤخّر القديم (أول الشهر).
 
 const int kBillingDayMin = 1;
 const int kBillingDayMax = 28;
@@ -14,22 +18,32 @@ int clampBillingDay(int? v) {
 }
 
 /// spec 059 — اليوم الفعلي اللي بيحكم نزول مديونية مجموعة:
-/// - مجموعة بالحصة أو وضع مؤخّر: 1 (اليوم غير مستخدم).
+/// - مجموعة بالحصة: 1 (اليوم غير مستخدم).
 /// - غير كده: يوم المجموعة الخاص لو موجود (مقصوص 1..28)، وإلا اليوم العام.
+/// (يشتغل مع المقدّم والمؤخّر؛ معنى اليوم بيختلف بس — راجع رأس الملف.)
 int effectiveBillingDayFor({
   required int? groupBillingDay,
   required bool isPerSession,
-  required bool arrears,
   required int globalBillingDay,
 }) {
-  if (isPerSession || arrears) return 1;
+  if (isPerSession) return 1;
   return clampBillingDay(groupBillingDay ?? globalBillingDay);
 }
 
 DateTime _firstOfMonth(DateTime d) => DateTime(d.year, d.month, 1);
 
+/// آخر شهر نزل مديونية في وضع المؤخّر: الشهر السابق لو اليوم وصل يوم النزول،
+/// وإلا اللي قبله (عند يوم النزول 1 = الشهر السابق دايمًا، زي spec 012).
+DateTime lastLandedMonthInArrears({
+  required DateTime now,
+  required int billingDay,
+}) {
+  final d = clampBillingDay(billingDay);
+  return DateTime(now.year, now.month - (now.day >= d ? 1 : 2), 1);
+}
+
 /// آخر شهر مستحق فعليًا لطلب "لحد شهر [requested]".
-/// - مؤخّر: بيتقيّد بآخر شهر مكتمل (الحالي − 1) — زي spec 012.
+/// - مؤخّر: بيتقيّد بآخر شهر نزل (الحالي − 1 من يوم النزول، وإلا الحالي − 2).
 /// - يوم نزول > 1 واليوم لسه قبله: الشهر الجاري (وأي شهر بعده) مستبعد.
 /// - غير كده: الشهر المطلوب نفسه (زي الأول، حتى لو مستقبلي).
 DateTime effectiveLastMonthFor({
@@ -40,8 +54,9 @@ DateTime effectiveLastMonthFor({
 }) {
   final req = _firstOfMonth(requested);
   if (arrears) {
-    final lastComplete = DateTime(now.year, now.month - 1, 1);
-    return req.isBefore(lastComplete) ? req : lastComplete;
+    final lastLanded =
+        lastLandedMonthInArrears(now: now, billingDay: billingDay);
+    return req.isBefore(lastLanded) ? req : lastLanded;
   }
   final day = clampBillingDay(billingDay);
   if (day > 1 && now.day < day) {
@@ -50,9 +65,6 @@ DateTime effectiveLastMonthFor({
   }
   return req;
 }
-
-int _effectiveDay(bool arrears, int billingDay) =>
-    arrears ? 1 : clampBillingDay(billingDay);
 
 /// هل إحنا لسه جوه مهلة السماح؟ يوم النزول هو أول يوم مهلة (عند 1 =
 /// أول يوم في الشهر زي الأول).
@@ -63,7 +75,7 @@ bool withinGraceWindow({
   required int billingDay,
 }) {
   if (graceDays <= 0) return false;
-  final day = _effectiveDay(arrears, billingDay);
+  final day = clampBillingDay(billingDay);
   // قبل يوم النزول مفيش اشتراك جديد نازل: مهلة الشهر السابق خلصت من زمان.
   if (now.day < day) return false;
   return now.day <= (day - 1) + graceDays;
@@ -82,8 +94,10 @@ bool isEarlyInMonthForCollection({
   return now.day <= (clampBillingDay(billingDay) - 1) + threshold;
 }
 
-/// هل اشتراك الشهر [month] "نزل" فعليًا دلوقتي؟ شهور قبل الجاري: دايمًا.
-/// الجاري: من يوم النزول (وغير مؤخّر). شهور بعده: لأ.
+/// هل اشتراك الشهر [month] "نزل" فعليًا دلوقتي؟
+/// - مقدّم: شهور قبل الجاري دايمًا، والجاري من يوم النزول، وبعده لأ.
+/// - مؤخّر: الشهر السابق للجاري من يوم النزول (قبله لسه)، وأقدم منه دايمًا،
+///   والجاري وبعده لأ.
 bool monthHasLanded({
   required DateTime month,
   required DateTime now,
@@ -92,8 +106,14 @@ bool monthHasLanded({
 }) {
   final m = _firstOfMonth(month);
   final cur = _firstOfMonth(now);
-  if (m.isBefore(cur)) return true;
+  final day = clampBillingDay(billingDay);
+  if (m.isBefore(cur)) {
+    if (arrears && m == DateTime(cur.year, cur.month - 1, 1)) {
+      return now.day >= day;
+    }
+    return true;
+  }
   if (m.isAfter(cur)) return false;
   if (arrears) return false;
-  return now.day >= clampBillingDay(billingDay);
+  return now.day >= day;
 }
