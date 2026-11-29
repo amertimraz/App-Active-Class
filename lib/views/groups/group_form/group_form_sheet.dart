@@ -300,7 +300,10 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
+        Opacity(
+          // الخانة مقفولة: نبيّن ده بصريًا بدل ما تبان شغالة وما تردش.
+          opacity: locked ? 0.45 : 1,
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
           _choiceChip(
             'زي الإعدادات العامة (اليوم $globalDay)',
             !custom,
@@ -319,14 +322,25 @@ class GroupFormSheetState extends State<GroupFormSheet> {
                     _pickBillingDay();
                   },
           ),
-        ]),
+        ])),
         const SizedBox(height: 6),
-        Text(
-          arrears
-              ? 'مش بيشتغل مع التحصيل المؤخّر.'
-              : effect,
-          style: AppType.caption.copyWith(color: t.inkSoft),
-        ),
+        if (arrears)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.info_outline_rounded, size: 18, color: t.caution),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'مقفول لأن «تحصيل مؤخّر (بالمنقضي)» شغّال في الإعدادات، واليوم مش بيشتغل معاه. '
+                'اقفله من الإعدادات > الفلوس والتحصيل عشان تقدر تحدد يوم للمجموعة.',
+                style: AppType.caption.copyWith(color: t.caution),
+              ),
+            ),
+          ])
+        else
+          Text(
+            effect,
+            style: AppType.caption.copyWith(color: t.inkSoft),
+          ),
       ],
     );
   }
