@@ -178,7 +178,7 @@ class _BillingCategoryPage extends StatelessWidget {
                 },
                 helper: preview +
                     (TeamModeService().isEnabled.value
-                        ? '\nفي وضع الفريق: اضبط نفس اليوم على جهاز المساعد.'
+                        ? '\nفي وضع الفريق: بيتزامن مع جهاز المساعد تلقائيًا.'
                         : ''),
               );
             }),
