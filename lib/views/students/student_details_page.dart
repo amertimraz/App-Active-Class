@@ -30,6 +30,7 @@ import 'package:active_class/widgets/clock_text.dart';
 import 'package:active_class/utils/booklet_message.dart';
 import 'package:active_class/utils/helpers.dart';
 import 'package:active_class/utils/pricing_helper.dart';
+import 'package:active_class/utils/student_statement.dart';
 import 'package:active_class/utils/sibling_departure_check.dart';
 import 'package:active_class/utils/billing_period.dart';
 import 'package:active_class/utils/monthly_report_message.dart';
@@ -2057,6 +2058,48 @@ class _PaymentsTab extends StatelessWidget {
     return _buildList(context, isDark, months, byMonth);
   }
 
+  /// تفاصيل المديونية المتراكمة: الشهور اللي لسه عليها متبقي (الدفعات بتغطي
+  /// الأقدم الأول، نفس منطق كشف الحساب)، ومجموعها = المديونية المتراكمة.
+  Widget _debtMonthsBreakdown(BuildContext context) {
+    final t = context.tokens;
+    final rows = StudentStatement.build(
+      student: student,
+      group: group,
+      allAttendance: allAttendance,
+      payments: payments,
+      siblingGroupMembers: siblingGroupMembers,
+    ).unpaidMonths;
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(height: 1, color: t.danger.withValues(alpha: 0.25)),
+          const SizedBox(height: 8),
+          Text('تفاصيل المديونية',
+              style: AppType.caption.copyWith(color: t.inkSoft)),
+          const SizedBox(height: 4),
+          for (final m in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                    'شهر ${DateFormat('MMMM yyyy', 'ar').format(m.month)}'
+                    '${(m.paid + m.writtenOff) > 0.5 ? ' (باقي من ${FormatHelper.formatCurrency(m.due)})' : ''}',
+                    style: AppType.body.copyWith(color: t.ink),
+                  ),
+                ),
+                CurrencyText(m.remaining,
+                    style: AppType.label.copyWith(color: t.danger)),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildList(BuildContext context, bool isDark, List<String> months,
       Map<String, List<Payment>> byMonth) {
     return ListView(
@@ -2074,7 +2117,10 @@ class _PaymentsTab extends StatelessWidget {
               border: Border.all(
                   color: context.tokens.danger.withValues(alpha: 0.25)),
             ),
-            child: Row(children: [
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+              Row(children: [
               Container(
                 width: 44,
                 height: 44,
@@ -2100,6 +2146,9 @@ class _PaymentsTab extends StatelessWidget {
                               color: Colors.red)),
                     ]),
               ),
+            ]),
+              // تفاصيل المديونية: كل شهر عليه متبقي وكام.
+              _debtMonthsBreakdown(context),
             ]),
           ),
           const SizedBox(height: 8),
