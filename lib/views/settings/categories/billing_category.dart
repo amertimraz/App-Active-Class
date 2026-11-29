@@ -123,8 +123,8 @@ class _BillingCategoryPage extends StatelessWidget {
                       .map((d) => DropdownMenuItem(
                             value: d,
                             child: Text(d == 0
-                                ? 'بدون مهلة (من أول يوم)'
-                                : 'بعد $d يوم من بداية الشهر'),
+                                ? 'بدون مهلة (متأخر من يوم نزول المديونية)'
+                                : 'بعد $d يوم من نزول المديونية'),
                           ))
                       .toList(),
                   onChanged: (d) async {
@@ -132,8 +132,8 @@ class _BillingCategoryPage extends StatelessWidget {
                       await settings.setPaymentGraceDays(d);
                       ToastHelper.success(
                         d == 0
-                            ? 'هيظهر الطالب "متأخر" من أول يوم في الشهر'
-                            : 'هيظهر الطالب "متأخر" بعد $d يوم من بداية الشهر',
+                            ? 'هيظهر الطالب "متأخر" من يوم نزول المديونية'
+                            : 'هيظهر الطالب "متأخر" بعد $d يوم من نزول المديونية',
                         title: 'تم التغيير',
                       );
                     }
