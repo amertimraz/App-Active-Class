@@ -25,6 +25,13 @@ class ReleaseNote {
 
 /// الأحدث أولًا.
 const List<ReleaseNote> kReleaseNotes = [
+  ReleaseNote('1.2.98', [
+    ReleaseItem(
+      'حضور الضيف صح',
+      'الطالب اللي حضر كضيف في مجموعة تانية ما بيتحسبش حصة في مجموعته الأصلية.',
+      icon: 'star',
+    ),
+  ]),
   ReleaseNote('1.2.97', [
     ReleaseItem(
       'الطلاب المنقولين',
