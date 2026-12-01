@@ -29,6 +29,7 @@ import 'package:active_class/widgets/custom_widgets.dart';
 import 'package:active_class/widgets/clock_text.dart';
 import 'package:active_class/utils/booklet_message.dart';
 import 'package:active_class/utils/helpers.dart';
+import 'package:active_class/utils/payment_note.dart';
 import 'package:active_class/utils/pricing_helper.dart';
 import 'package:active_class/utils/student_statement.dart';
 import 'package:active_class/utils/sibling_departure_check.dart';
@@ -2060,8 +2061,11 @@ class _PaymentsTab extends StatelessWidget {
     }
     final months = byMonth.keys.toList();
 
+    final packageGroup =
+        group != null && group!.isPackage && group!.packageStartDate != null;
     if (sorted.isEmpty &&
         accumulatedDebt <= 0 &&
+        !packageGroup &&
         !studentHasBooklets(student.id!)) {
       return Center(
         child: SingleChildScrollView(
@@ -2127,6 +2131,26 @@ class _PaymentsTab extends StatelessWidget {
     final g = group!;
     final p = PricingHelper.packageProgress(g);
     final charged = PricingHelper.chargeablePackageDates(student, g).length;
+    final state = PricingHelper.packagePayState(
+        student: student, group: g, debt: accumulatedDebt);
+    final paidAhead = state != null &&
+        PricingHelper.packagePaidAhead(
+          student: student,
+          group: g,
+          payments: payments,
+          allAttendance: allAttendance,
+          siblingGroupMembers: siblingGroupMembers,
+        );
+    final stateLabel = paidAhead
+        ? 'مدفوعة مقدّمًا'
+        : state == PackagePayState.paidUp
+            ? 'مدفوع بالكامل'
+            : state == PackagePayState.running
+                ? 'باقة جارية'
+                : (accumulatedDebt > 0
+                ? 'مستحق عليه ${FormatHelper.formatCurrency(accumulatedDebt)}'
+                : null);
+    final stateColor = state == null ? t.danger : t.positive;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -2141,6 +2165,12 @@ class _PaymentsTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (stateLabel != null)
+                Text(stateLabel,
+                    style: AppType.label.copyWith(
+                        color: state == PackagePayState.running && stateLabel == 'باقة جارية'
+                            ? t.brand
+                            : stateColor)),
               Text('الباقة الجارية', style: AppType.caption.copyWith(color: t.inkSoft)),
               Text('${p.inCurrent} من ${p.size} حصة',
                   style: AppType.label.copyWith(color: t.ink)),
@@ -2334,8 +2364,12 @@ class _PaymentsTab extends StatelessWidget {
                         ),
                         title: ClockPaymentDateText(p.date,
                             style: const TextStyle(fontSize: 13)),
-                        subtitle: p.note != null && p.note!.isNotEmpty
-                            ? Text(p.note!,
+                        subtitle: PaymentNote.readable(p.note,
+                                    hideMonths: group?.isPackage == true) !=
+                                null
+                            ? Text(
+                                PaymentNote.readable(p.note,
+                                    hideMonths: group?.isPackage == true)!,
                                 style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: isWriteOff

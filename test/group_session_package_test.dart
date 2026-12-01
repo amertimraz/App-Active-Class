@@ -202,6 +202,36 @@ void main() {
     });
   });
 
+  group('مدفوعة مقدّمًا (packagePaidAhead) لأي رقم باقة', () {
+    bool ahead(Group g, Student s, double paid) => PricingHelper.packagePaidAhead(
+          student: s,
+          group: g,
+          payments: paid > 0
+              ? [Payment(studentId: 1, date: DateTime(2026, 11, 1), amount: paid)]
+              : const [],
+          allAttendance: const <Attendance>[],
+        );
+
+    test('الباقة الأولى: دفع 100 قبل ما تتقفل', () {
+      PricingHelper.groupSessionDays = {1: days(3)};
+      expect(ahead(pkg(), student(), 100), isTrue);
+      expect(ahead(pkg(), student(), 0), isFalse);
+      expect(ahead(pkg(), student(), 50), isFalse);
+    });
+
+    test('بعد اكتمال باقة ودفعها: مش مقدّمًا لحد ما يدفع الباقة الجاية', () {
+      PricingHelper.groupSessionDays = {1: days(10)}; // باقة اتقفلت + 2 في الجديدة
+      expect(ahead(pkg(), student(), 100), isFalse); // دافع المقفولة بس
+      expect(ahead(pkg(), student(), 200), isTrue); // دافع الجاية كمان
+    });
+
+    test('مش باقة أو معفى بالكامل: لأ', () {
+      PricingHelper.groupSessionDays = {1: days(3)};
+      expect(ahead(Group(id: 1, name: 'ش'), student(), 500), isFalse);
+      expect(ahead(pkg(), student(exempt: 100), 500), isFalse);
+    });
+  });
+
   group('مهلة السماح', () {
     test('بتتحسب من يوم اكتمال الباقة', () {
       PricingHelper.groupSessionDays = {1: days(8)};

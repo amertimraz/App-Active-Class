@@ -51,6 +51,8 @@ class QRController extends GetxController {
   // spec 060 — طالب دخل في نص باقة حصص: المدرّس اعتمد السعر المقترح (الفرق بيتسقط بعد الدفع).
   final RxBool packageShortfallApplied = false.obs;
   double _packageDiscount = 0;
+  // المبلغ المحدد هو دفع باقة مقدّمًا/سعر مخفّض (مش «زيادة عن المستحق» بالغلط).
+  bool _packageAdvance = false;
 
   /// هنت «أقل من الباقة بحصتين» للطالب الممسوح (null لو مفيش). مش بيظهر لعرض الإخوة.
   PackageShortfall? get packageShortfallHint {
@@ -106,6 +108,38 @@ class QRController extends GetxController {
           : DateTime(now.year, now.month));
     }
     setOverride(amount: info.price, note: 'دفع باقة مقدّمًا');
+    _packageAdvance = true;
+  }
+
+  void _ensureMonthSelected() {
+    if (selectedMonths.isNotEmpty) return;
+    final now = DateTime.now();
+    selectedMonths.add(upcomingMonths.isNotEmpty
+        ? upcomingMonths.first
+        : DateTime(now.year, now.month));
+  }
+
+  /// دفع المستحق على الباقات اللي اتقفلت كله (الجزء من «تعديل»).
+  void payPackageDue() {
+    if (!isPackageGroup) return;
+    final debt = scannedStudentDebt;
+    if (debt <= 0.01) return;
+    _ensureMonthSelected();
+    setOverride(amount: debt, note: 'دفع باقات مستحقة');
+    _packageAdvance = true;
+  }
+
+  /// الباقة الجارية لسه ما اتقفلتش بس الطالب دافع سعرها مقدّمًا (أو أكتر).
+  bool get packagePaidAhead {
+    final s = scannedStudent.value;
+    if (s == null || !isPackageGroup) return false;
+    return PricingHelper.packagePaidAhead(
+      student: s,
+      group: _scannedGroup.value,
+      payments: _scannedPayments,
+      allAttendance: _scannedAttendance,
+      siblingGroupMembers: _allStudents,
+    );
   }
 
   /// بيعتمد السعر المقترح: المبلغ يبقى السعر المخفّض، والفرق يتسقط مع الدفعة.
@@ -121,12 +155,14 @@ class QRController extends GetxController {
     }
     setOverride(amount: hint.suggested, note: 'سعر باقة مخفّض');
     _packageDiscount = hint.discount;
+    _packageAdvance = true;
     packageShortfallApplied.value = true;
   }
 
   void undoPackageShortfall() {
     setOverride(amount: null);
     _packageDiscount = 0;
+    _packageAdvance = false;
     packageShortfallApplied.value = false;
   }
 
@@ -480,6 +516,8 @@ class QRController extends GetxController {
       ToastHelper.error('لا يوجد طالب محدد');
       return false;
     }
+    // باقة حصص: مفيش «اختيار شهور» في الواجهة (الدفع بالباقة)، فنختار شهر تلقائيًا.
+    if (isPackageGroup) _ensureMonthSelected();
     if (selectedMonths.isEmpty) {
       ToastHelper.info('يرجى اختيار شهر واحد على الأقل');
       return false;
@@ -728,6 +766,7 @@ class QRController extends GetxController {
   /// على الشهور المختارة؟ الواجهة بتستخدمها عشان تعرض تأكيد إضافي قبل
   /// الحفظ بدل ما ترفضه على طول.
   bool get overrideExceedsDue =>
+      !_packageAdvance &&
       overrideAmount.value != null &&
       overrideAmount.value! > baseAmountForSelection + 0.01;
 
@@ -1002,6 +1041,8 @@ class QRController extends GetxController {
   void setOverride({double? amount, String? note}) {
     overrideAmount.value = amount;
     overrideNote.value = note?.trim() ?? '';
+    // أي تعديل يدوي بيلغي علم «دفع باقة مقدّمًا» (الدوال اللي تحت بترجّعه بعد النداء).
+    _packageAdvance = false;
     // أي استخدام تاني لـ setOverride غير payAllUnpaidSessions (زي حوار
     // "تعديل" اليدوي) معناه إحنا مش متأكدين بالظبط كام حصة اتغطّت —
     // confirmPayment هيرجع يحسبها من المبلغ/السعر بدل ما يفترض القيمة
@@ -1020,6 +1061,7 @@ class QRController extends GetxController {
     overrideNote.value = '';
     packageShortfallApplied.value = false;
     _packageDiscount = 0;
+    _packageAdvance = false;
     _scannedGroup.value = null;
     _scannedAttendance = [];
   }

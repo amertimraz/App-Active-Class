@@ -5,6 +5,8 @@
 // كل المكان اللي بيقرا أو بيكتب الصيغة دي لازم يعدّي من هنا (بدل ما كل شاشة
 // تعمل split بنفسها)، وفيه كمان فحص منطقية الشهور.
 
+import 'package:intl/intl.dart';
+
 class PaymentNote {
   /// الشهور المدفوعة (أول يوم في كل شهر)، بالترتيب المكتوب.
   final List<DateTime> months;
@@ -89,6 +91,37 @@ class PaymentNote {
     final head = months.isEmpty ? null : 'months=${months.map(monthKey).join(',')}';
     final all = [if (head != null) head, ...extra];
     return all.isEmpty ? null : all.join(';');
+  }
+
+  /// نص مقروء للمدرس بدل الصيغة التقنية (`months=2026-12;custom=1;note=...`).
+  /// ملاحظة حرة (أو إسقاط) بترجع زي ما هي. [hideMonths] لمجموعة باقة حصص (الشهور هناك
+  /// مالهاش معنى: الدفع بالباقة).
+  static String? readable(String? note, {bool hideMonths = false}) {
+    if (note == null || note.trim().isEmpty) return null;
+    final structured = RegExp(r'(^|;)\s*(months|custom|note|sessions|siblings)=')
+        .hasMatch(note);
+    if (!structured) return note;
+    final n = parse(note);
+    final parts = <String>[];
+    if (!hideMonths && n.months.isNotEmpty) {
+      String fmt(DateTime m) {
+        try {
+          return DateFormat('MMMM yyyy', 'ar').format(m);
+        } catch (_) {
+          return monthKey(m);
+        }
+      }
+      parts.add('عن ${n.months.map(fmt).join('، ')}');
+    }
+    if (n.sessions != null) parts.add('${n.sessions} حصة');
+    if (n.siblings != null) parts.add('عرض إخوة (${n.siblings})');
+    final text = n.text?.trim();
+    if (text != null && text.isNotEmpty) {
+      parts.add(text);
+    } else if (n.custom && parts.isEmpty) {
+      parts.add('مبلغ معدّل يدويًا');
+    }
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   /// آخر شهر مكتوب (أو null).

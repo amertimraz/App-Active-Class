@@ -12,6 +12,7 @@ import 'package:active_class/controllers/student_controller.dart';
 import 'package:active_class/controllers/group_controller.dart';
 import 'package:active_class/controllers/attendance_controller.dart';
 import 'package:active_class/widgets/clock_text.dart';
+import 'package:active_class/utils/payment_note.dart';
 import 'package:active_class/utils/pricing_helper.dart';
 import 'package:active_class/widgets/package_shortfall_hint.dart';
 import 'package:active_class/models/payment_model.dart' show Payment;
@@ -180,7 +181,14 @@ class _PaymentsPageState extends State<PaymentsPage> {
                 student: s, group: group, debt: remaining);
             final status = s.isFullyExempt
                 ? 'مُعفى'
-                : pkgState == PackagePayState.running
+                : (pkgState == PackagePayState.running &&
+                        !PricingHelper.packagePaidAhead(
+                          student: s,
+                          group: group,
+                          payments: studentPayments,
+                          allAttendance: attendanceController.attendance,
+                          siblingGroupMembers: studentController.students,
+                        ))
                     ? 'باقة جارية'
                     : remaining <= 0
                     ? 'مدفوع بالكامل'
@@ -737,8 +745,8 @@ class _PaymentsPageState extends State<PaymentsPage> {
                                           style: AppType.caption
                                               .copyWith(color: t.inkSoft),
                                         ),
-                                        if (p.note?.isNotEmpty == true)
-                                          Text(p.note!,
+                                        if (PaymentNote.readable(p.note) != null)
+                                          Text(PaymentNote.readable(p.note)!,
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: AppType.caption.copyWith(

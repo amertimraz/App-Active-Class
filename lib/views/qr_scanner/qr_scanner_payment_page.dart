@@ -947,6 +947,7 @@ class _PaymentPanel extends StatelessWidget {
     if (student.isFullyExempt) return 'معفى';
     final debt = controller.scannedStudentDebt;
     // باقة حصص لسه ما اتقفلتش: مفيش مستحق، بس ما يتقالش «مدفوع بالكامل» وهو ما دفعش.
+    if (controller.packagePaidAhead) return 'مدفوعة مقدّمًا';
     if (controller.packageState == PackagePayState.running) return 'باقة جارية';
     if (debt <= 0.01) return 'مدفوع بالكامل';
     return controller.scannedStudentOverdue ? 'متأخر' : 'لم يدفع';
@@ -960,6 +961,7 @@ class _PaymentPanel extends StatelessWidget {
         return t.caution;
       case 'مدفوع بالكامل':
       case 'مدفوع':
+      case 'مدفوعة مقدّمًا':
         return t.positive;
       case 'معفى':
       case 'بالحصة':
@@ -980,6 +982,7 @@ class _PaymentPanel extends StatelessWidget {
         return Icons.warning_amber_rounded;
       case 'مدفوع بالكامل':
       case 'مدفوع':
+      case 'مدفوعة مقدّمًا':
         return Icons.check_circle_rounded;
       case 'معفى':
         return Icons.volunteer_activism_rounded;
@@ -1171,7 +1174,9 @@ class _PaymentPanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  pkgRunning
+                  (paidUp && pkg != null && controller.packagePaidAhead)
+                      ? 'الباقة الجارية: ${pkg.inCurrent} من ${pkg.size} حصة — مدفوعة مقدّمًا ✓'
+                      : pkgRunning
                       ? 'الباقة الجارية: ${pkg.inCurrent} من ${pkg.size} حصة — لسه ما اتقفلتش، فمفيش مستحق دلوقتي'
                       : (paidUp && pkgState == PackagePayState.paidUp && pkg != null)
                       ? 'مدفوع بالكامل — الباقة الجارية: ${pkg.inCurrent} من ${pkg.size} حصة'
@@ -1188,6 +1193,46 @@ class _PaymentPanel extends StatelessWidget {
             ),
           ),
         ]),
+      );
+    });
+  }
+
+  /// باقة حصص: مفيش اختيار شهور. لو عليه مستحق على باقات اتقفلت بنعرضه وزر لدفعه،
+  /// ولو لأ فزر «ادفع الباقة مقدّمًا» والتلميح فوق هم اللي بيشتغلوا.
+  Widget _packageBlock(BuildContext context, AppTokens t) {
+    return Obx(() {
+      final info = controller.packageInfo;
+      final debt = controller.scannedStudentDebt;
+      if (info == null ||
+          student.isFullyExempt ||
+          debt <= 0.01 ||
+          controller.overrideAmount.value != null) {
+        return const SizedBox.shrink();
+      }
+      return Container(
+        key: const ValueKey('package-due-card'),
+        padding: const EdgeInsets.all(AppSpace.md),
+        decoration: BoxDecoration(
+          color: t.cautionSoft,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(color: t.caution.withValues(alpha: 0.5)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('المستحق على الباقات اللي اتقفلت: ${FormatHelper.formatCurrency(debt)}',
+                style: AppType.label.copyWith(color: t.ink)),
+            const SizedBox(height: AppSpace.sm),
+            FilledButton.icon(
+              onPressed: controller.payPackageDue,
+              icon: const Icon(Icons.payments_rounded, size: 18),
+              label: Text('ادفع المستحق (${FormatHelper.formatCurrency(debt)})'),
+            ),
+            const SizedBox(height: 4),
+            Text('أو اضغط «تعديل» لدفع جزء من المبلغ.',
+                style: AppType.caption.copyWith(color: t.inkSoft)),
+          ],
+        ),
       );
     });
   }
@@ -1607,6 +1652,7 @@ class _PaymentPanel extends StatelessWidget {
                         controller.isPreparingPayment.value ||
                         controller.scannedStudentDebt > 0.01 ||
                         controller.packageShortfallHint != null ||
+                        controller.packagePaidAhead ||
                         controller.overrideAmount.value != null) {
                       return const SizedBox.shrink();
                     }
@@ -1636,7 +1682,9 @@ class _PaymentPanel extends StatelessWidget {
                           )
                         : controller.isPerSessionGroup
                             ? _perSessionBlock(context, t)
-                            : _monthsBlock(context, t),
+                            : controller.isPackageGroup
+                                ? _packageBlock(context, t)
+                                : _monthsBlock(context, t),
                   ),
                   if (student.siblingGroupId != null &&
                       student.siblingsTotal != null)

@@ -121,6 +121,29 @@ class PricingHelper {
         : PackagePayState.running;
   }
 
+  /// الباقة الجارية مدفوعة مقدّمًا؟ = رصيد الطالب الزايد عن المستحق (المدفوع − إجمالي
+  /// المستحق لحد دلوقتي) بيغطي سعر باقة. بيشتغل لأي رقم باقة، مش الأولى بس.
+  static bool packagePaidAhead({
+    required Student student,
+    required Group? group,
+    required List<Payment> payments,
+    required List<Attendance> allAttendance,
+    List<Student>? siblingGroupMembers,
+  }) {
+    if (!_packageActive(group) || student.isFullyExempt) return false;
+    final price = packagePrice(student, siblingGroupMembers);
+    if (price <= 0) return false;
+    final due = totalDueThrough(
+      student: student,
+      group: group,
+      allAttendance: allAttendance,
+      month: clock(),
+      siblingGroupMembers: siblingGroupMembers,
+    );
+    final paid = payments.fold<double>(0, (s, p) => s + p.amount);
+    return paid - due >= price - 0.5;
+  }
+
   /// عدد الباقات اللي اتقفلت وبتتحسب على [student] (0 لو مش مجموعة باقة).
   static int packagesClosedFor(Student student, Group? group) =>
       _packageActive(group) ? chargeablePackageDates(student, group!).length : 0;
