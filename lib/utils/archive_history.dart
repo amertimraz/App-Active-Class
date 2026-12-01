@@ -75,8 +75,7 @@ List<TimelineItem> mergeAttendanceAndArchive(
     ...records.map(AttendanceItem.new),
     ...events.map(ArchiveItem.new),
     if (transferAt != null)
-      TransferItem(DateTime(transferAt.year, transferAt.month, transferAt.day),
-          groupName),
+      TransferItem(transferAt, groupName),
   ];
   items.sort((a, b) {
     final c = b.at.compareTo(a.at);

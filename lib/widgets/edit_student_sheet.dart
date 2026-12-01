@@ -129,10 +129,13 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
   bool get _groupChanged =>
       _selectedGroup != null && _selectedGroup!.id != widget.student.groupId;
 
-  /// التاريخ اللي هيتخزّن: عند النقل النهارده (ما لم يعدّله المدرس)، وإلا القيمة الحالية.
+  /// اللي هيتخزّن: عند النقل لحظة النقل الفعلية (حضور قبلها يفضل للمجموعة القديمة)، ولو
+  /// المدرس اختار تاريخ فبداية اليوم ده، وإلا القيمة الحالية زي ما هي.
   DateTime? get _groupSinceToSave {
-    final d = _groupChanged && !_groupSinceTouched ? DateTime.now() : _groupSince;
-    return d == null ? null : DateTime(d.year, d.month, d.day);
+    if (_groupChanged && !_groupSinceTouched) return DateTime.now();
+    final d = _groupSince;
+    if (d == null) return null;
+    return _groupSinceTouched ? DateTime(d.year, d.month, d.day) : d;
   }
 
   @override

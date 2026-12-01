@@ -1569,7 +1569,7 @@ class DatabaseService {
           AND a.$COL_ATTENDANCE_STATUS IN (?, ?)
           AND (a.$COL_ATTENDANCE_NOTES IS NULL OR a.$COL_ATTENDANCE_NOTES NOT LIKE 'guest=%')
           AND (s.$COL_STUDENT_GROUP_SINCE IS NULL
-               OR substr(a.$COL_ATTENDANCE_DATE, 1, 10) >= substr(s.$COL_STUDENT_GROUP_SINCE, 1, 10))
+               OR a.$COL_ATTENDANCE_DATE >= s.$COL_STUDENT_GROUP_SINCE)
         GROUP BY s.$COL_STUDENT_GROUP_ID, substr(a.$COL_ATTENDANCE_DATE, 1, 10)
       ''', [ATTENDANCE_PRESENT, ATTENDANCE_LATE]);
       final cancelled = <String>{};

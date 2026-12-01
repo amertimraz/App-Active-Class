@@ -442,17 +442,14 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         // طالب اتنقل للمجموعة: حضوره قبل تاريخ النقل بيخص مجموعته القديمة (spec 060).
         final sinceByStudent = {
           for (final s in allStudents)
-            if (s.groupSince != null)
-              s.id: DateTime(
-                  s.groupSince!.year, s.groupSince!.month, s.groupSince!.day),
+            if (s.groupSince != null) s.id: s.groupSince!,
         };
         final groupAttendance = attendanceController.attendance
             .where((a) =>
                 studentIds.contains(a.studentId) &&
                 !a.date.isBefore(fourMonthsAgo) &&
                 (sinceByStudent[a.studentId] == null ||
-                    !DateTime(a.date.year, a.date.month, a.date.day)
-                        .isBefore(sinceByStudent[a.studentId]!)))
+                    !a.date.isBefore(sinceByStudent[a.studentId]!)))
             .toList();
         final byDay = <DateTime, List<Attendance>>{};
         for (final a in groupAttendance) {

@@ -60,9 +60,12 @@ List<SessionRow> buildSessionRows({
     if (s.isArchived && rec == null) continue;
     // طالب اتنقل للمجموعة: أيامه قبل تاريخ النقل تخص مجموعته القديمة (spec 060).
     final since = s.groupSince;
-    if (since != null &&
-        DateTime(since.year, since.month, since.day).isAfter(dayOnly)) {
-      continue;
+    if (since != null) {
+      if (DateTime(since.year, since.month, since.day).isAfter(dayOnly)) {
+        continue;
+      }
+      // سجل في يوم النقل نفسه قبل لحظة النقل = تابع لمجموعته القديمة.
+      if (rec != null && rec.date.isBefore(since)) continue;
     }
     final start = s.attendanceStart;
     if (start != null &&

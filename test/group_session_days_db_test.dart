@@ -150,4 +150,28 @@ void main() {
     final back = (await db.getAllStudents()).firstWhere((x) => x.id == id);
     expect(back.groupSince, DateTime(2026, 10, 1));
   });
+
+  test('نقل في نفس يوم الحضور: حضور قبل لحظة النقل يفضل للمجموعة القديمة', () async {
+    final b = await db.insertGroup(Group(name: 'B', code: 'B-', price: 100));
+    final moved = await db.insertStudent(Student(
+      name: 'M',
+      code: 'M-2',
+      groupId: b,
+      price: 100,
+      createdAt: DateTime(2026, 8, 1),
+      groupSince: DateTime(2026, 12, 1, 19, 30), // نُقل 7:30 م
+    ));
+    await att(moved, DateTime(2026, 12, 1, 18, 5), ATTENDANCE_PRESENT); // قبل النقل (في أ)
+
+    await db.refreshGroupSessionDays();
+    expect(PricingHelper.groupSessionDays[b], isNull);
+
+    // لو النقل كان قبل التسجيل (5 م) بيتعد للمجموعة الجديدة.
+    final raw = await db.database;
+    await raw.update(TABLE_STUDENTS,
+        {COL_STUDENT_GROUP_SINCE: DateTime(2026, 12, 1, 17).toIso8601String()},
+        where: '$COL_STUDENT_ID = ?', whereArgs: [moved]);
+    await db.refreshGroupSessionDays();
+    expect(PricingHelper.groupSessionDays[b], [DateTime(2026, 12, 1)]);
+  });
 }
