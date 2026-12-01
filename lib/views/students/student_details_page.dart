@@ -587,6 +587,8 @@ class _StudentDetailsPageState extends State<StudentDetailsPage>
             controller: _tabController,
             children: [
               _AttendanceTab(
+                  transferAt: s.groupSince,
+                  groupName: _group?.name,
                   attendance: studentAtts,
                   presentCount: presentCount,
                   absentCount: absentCount,
@@ -1149,8 +1151,13 @@ class _AttendanceTab extends StatelessWidget {
   final List<SessionOverride> groupOverrides;
   // spec 047 — أحداث أرشفة/استعادة الطالب (عرض فقط بين السجلات).
   final List<ArchiveEvent> archiveEvents;
+  // spec 060 — تاريخ انضمام الطالب لمجموعته الحالية (لو اتنقل) واسمها.
+  final DateTime? transferAt;
+  final String? groupName;
 
   const _AttendanceTab({
+    this.transferAt,
+    this.groupName,
     required this.attendance,
     required this.presentCount,
     required this.absentCount,
@@ -1168,7 +1175,8 @@ class _AttendanceTab extends StatelessWidget {
     final showInteraction = cfg.showInteraction.value;
     // spec 047 — سجلات الحضور + أحداث الأرشفة مرتّبة بالتاريخ. الأحداث
     // للعرض فقط: العدّادات تحت (حاضر/المجموع) تحسب سجلات الحضور بس.
-    final sorted = mergeAttendanceAndArchive(attendance, archiveEvents);
+    final sorted = mergeAttendanceAndArchive(attendance, archiveEvents,
+        transferAt: transferAt, groupName: groupName);
 
     // تجميع بالشهر
     final Map<String, List<TimelineItem>> byMonth = {};
@@ -1292,6 +1300,22 @@ class _AttendanceTab extends StatelessWidget {
                       final item = list[i];
                       if (item is ArchiveItem) {
                         return ArchiveEventTile(event: item.event);
+                      }
+                      if (item is TransferItem) {
+                        final t = context.tokens;
+                        return ListTile(
+                          leading: Icon(Icons.swap_horiz_rounded,
+                              color: t.brand, size: 22),
+                          title: Text(
+                              item.groupName == null
+                                  ? 'انتقل لمجموعة جديدة'
+                                  : 'انضم لمجموعة ${item.groupName}',
+                              style: AppType.label.copyWith(color: t.ink)),
+                          subtitle: Text(
+                              '${FormatHelper.formatFullDate(item.at)} — الحضور اللي قبل كده كان في مجموعته السابقة',
+                              style:
+                                  AppType.caption.copyWith(color: t.inkSoft)),
+                        );
                       }
                       final a = (item as AttendanceItem).record;
                       final norm = normalizeAttendanceStatus(a.status);

@@ -82,4 +82,16 @@ void main() {
     expect(shouldRecordArchiveEvent(wasArchived: false, type: kArchiveEventRestored), false);
     expect(shouldRecordArchiveEvent(wasArchived: false, type: 'x'), false);
   });
+
+  test('علامة النقل بتتحط بين السجلات (الأحدث أولًا) (بعد سجلات يوم النقل نفسه)', () {
+    final recs = [
+      Attendance(studentId: 1, date: DateTime(2026, 10, 1, 18), status: ATTENDANCE_PRESENT),
+      Attendance(studentId: 1, date: DateTime(2026, 9, 20, 18), status: ATTENDANCE_PRESENT),
+    ];
+    final items = mergeAttendanceAndArchive(recs, const [],
+        transferAt: DateTime(2026, 10, 1, 9), groupName: 'ب');
+    expect(items.map((e) => e.runtimeType.toString()),
+        ['AttendanceItem', 'TransferItem', 'AttendanceItem']);
+    expect((items[1] as TransferItem).groupName, 'ب');
+  });
 }

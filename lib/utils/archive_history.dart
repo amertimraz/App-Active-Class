@@ -58,19 +58,31 @@ class ArchiveItem extends TimelineItem {
   DateTime get at => event.at;
 }
 
+/// spec 060 — علامة «انضم للمجموعة» في سجل حضور الطالب (بتتحط عند تاريخ النقل).
+class TransferItem extends TimelineItem {
+  final String? groupName;
+  @override
+  final DateTime at;
+  TransferItem(this.at, this.groupName);
+}
+
 /// يدمج السجلات والأحداث تنازليًا بالتاريخ (الأحدث أولًا). عند التساوي
 /// بالضبط الحدث يظهر قبل السجل.
 List<TimelineItem> mergeAttendanceAndArchive(
-    List<Attendance> records, List<ArchiveEvent> events) {
+    List<Attendance> records, List<ArchiveEvent> events,
+    {DateTime? transferAt, String? groupName}) {
   final items = <TimelineItem>[
     ...records.map(AttendanceItem.new),
     ...events.map(ArchiveItem.new),
+    if (transferAt != null)
+      TransferItem(DateTime(transferAt.year, transferAt.month, transferAt.day),
+          groupName),
   ];
   items.sort((a, b) {
     final c = b.at.compareTo(a.at);
     if (c != 0) return c;
-    final aIsEvent = a is ArchiveItem ? 0 : 1;
-    final bIsEvent = b is ArchiveItem ? 0 : 1;
+    final aIsEvent = a is AttendanceItem ? 1 : 0;
+    final bIsEvent = b is AttendanceItem ? 1 : 0;
     return aIsEvent.compareTo(bIsEvent);
   });
   return items;
