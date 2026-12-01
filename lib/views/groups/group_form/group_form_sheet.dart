@@ -5,6 +5,13 @@
 // وgroup_details_page.dart معًا بدل نسختين منفصلتين (spec 039،
 // راجع research.md #2).
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:active_class/controllers/attendance_controller.dart';
+import 'package:active_class/controllers/payment_controller.dart';
+import 'package:active_class/controllers/settings_controller.dart';
+import 'package:active_class/controllers/student_controller.dart';
+import 'package:active_class/models/payment_model.dart';
+import 'package:active_class/utils/group_pricing_preview.dart';
 import 'package:active_class/tour/tour.dart';
 import 'package:active_class/utils/whatsapp_targets.dart';
 import 'package:active_class/config/theme.dart';
@@ -511,6 +518,33 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     });
   }
 
+  /// أثر التغيير على مديونية طلاب المجموعة؛ null لو البيانات مش متاحة (مثلًا في اختبار).
+  GroupPricingPreview? _previewImpact(Group before, Group after) {
+    try {
+      if (before.id == null) return null;
+      final students = Get.find<StudentController>().students;
+      final members = students.where((s) => s.groupId == before.id).toList();
+      final byStudent = <int, List<Payment>>{};
+      for (final p in Get.find<PaymentController>().payments) {
+        byStudent.putIfAbsent(p.studentId, () => []).add(p);
+      }
+      final grace = Get.isRegistered<SettingsController>()
+          ? Get.find<SettingsController>().paymentGraceDays.value
+          : 0;
+      return previewGroupPricingChange(
+        before: before,
+        after: after,
+        students: members,
+        paymentsByStudent: byStudent,
+        attendance: Get.find<AttendanceController>().attendance.toList(),
+        allStudents: students.toList(),
+        graceDays: grace,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _submit() async {
     final name = _nameCtrl.text.trim();
     final code = _codeCtrl.text.trim();
@@ -610,38 +644,71 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     }
 
     final price = double.parse(priceText);
+    final newGroup = Group(
+      id: widget.group?.id,
+      name: name,
+      code: code,
+      price: price,
+      color: _selectedColor,
+      icon: _selectedIcon,
+      schedule:
+          _scheduleCtrl.text.trim().isEmpty ? null : _scheduleCtrl.text.trim(),
+      createdAt: widget.group?.createdAt,
+      pricingType: _pricingType,
+      whatsappLink: waLink,
+      center: _center,
+      billingDay: _pricingType == GroupPricingType.monthly &&
+              !TeamModeService().isAssistant
+          ? _billingDay
+          : widget.group?.billingDay,
+      // spec 060 — إعدادات الباقة للمدرس بس؛ المساعد بيفضل على اللي المدرس ضبطه.
+      packageSessions: TeamModeService().isAssistant
+          ? widget.group?.packageSessions
+          : _pricingType == GroupPricingType.package
+              ? int.tryParse(_pkgSessionsCtrl.text.trim())
+              : null,
+      packageStartDate: TeamModeService().isAssistant
+          ? widget.group?.packageStartDate
+          : _pricingType == GroupPricingType.package
+              ? _pkgStart
+              : null,
+    );
+
+    // تغيير نظام التسعير أو إعدادات الباقة لمجموعة موجودة: معاينة أثره على
+    // مديونية الطلاب قبل الحفظ. الخروج من الباقة بيمسح إعداداتها فبنأكّد صراحةً.
+    if (g0 != null && !TeamModeService().isAssistant) {
+      final leavingPackage = g0.isPackage && !newGroup.isPackage;
+      final pkgChanged = newGroup.isPackage &&
+          g0.isPackage &&
+          (g0.packageSessions != newGroup.packageSessions ||
+              g0.packageStartDate != newGroup.packageStartDate);
+      final typeChanged = g0.pricingType != newGroup.pricingType;
+      if (leavingPackage ||
+          pkgChanged ||
+          (typeChanged && !newGroup.isPackage)) {
+        final preview = _previewImpact(g0, newGroup);
+        final text = preview?.summary(FormatHelper.formatCurrency) ??
+            'مش قادر أحسب الأثر دلوقتي.';
+        final ok = await showChalkConfirm(
+          context,
+          icon: Icons.swap_horiz_rounded,
+          tone: ChalkTone.caution,
+          title: leavingPackage
+              ? 'إلغاء نظام باقة الحصص؟'
+              : pkgChanged
+                  ? 'تعديل إعدادات الباقة؟'
+                  : 'تغيير نظام التسعير؟',
+          message: '${leavingPackage ? 'إعدادات الباقة (عدد الحصص وتاريخ البداية) هتتمسح، ومديونية الطلاب هتتحسب من جديد بالنظام ${newGroup.pricingType == GroupPricingType.monthly ? 'الشهري' : 'الجديد'}.\n\n' : 'مديونية الطلاب هتتحسب من جديد بالإعدادات دي.\n\n'}$text',
+          confirmLabel: 'احفظ',
+          confirmIcon: Icons.check_rounded,
+        );
+        if (!ok || !mounted) return;
+      }
+    }
+
     setState(() => _saving = true);
     try {
-      final success = await widget.onSave(Group(
-        id: widget.group?.id,
-        name: name,
-        code: code,
-        price: price,
-        color: _selectedColor,
-        icon: _selectedIcon,
-        schedule: _scheduleCtrl.text.trim().isEmpty
-            ? null
-            : _scheduleCtrl.text.trim(),
-        createdAt: widget.group?.createdAt,
-        pricingType: _pricingType,
-        whatsappLink: waLink,
-        center: _center,
-        billingDay: _pricingType == GroupPricingType.monthly &&
-                !TeamModeService().isAssistant
-            ? _billingDay
-            : widget.group?.billingDay,
-        // spec 060 — إعدادات الباقة للمدرس بس؛ المساعد بيفضل على اللي المدرس ضبطه.
-        packageSessions: TeamModeService().isAssistant
-            ? widget.group?.packageSessions
-            : _pricingType == GroupPricingType.package
-                ? int.tryParse(_pkgSessionsCtrl.text.trim())
-                : null,
-        packageStartDate: TeamModeService().isAssistant
-            ? widget.group?.packageStartDate
-            : _pricingType == GroupPricingType.package
-                ? _pkgStart
-                : null,
-      ));
+      final success = await widget.onSave(newGroup);
       if (!mounted) return;
       if (success) {
         widget.onSaved?.call(name, price);
