@@ -167,9 +167,21 @@ class PaymentController extends GetxController {
   bool _isBefore(DateTime a, DateTime b) => a.isBefore(b);
   bool _isAfter(DateTime a, DateTime b) => a.isAfter(b);
 
-  Future<void> addPayment(Payment payment) async {
+  /// [packageDiscount] (spec 060): فرق سعر باقة مخفّضة لطالب دخل في نصها — بيتسجّل
+  /// «إسقاط» موسوم بـ[kPackageProrateNote] جنب الدفعة، فالمديونية بتقفل بالسعر المخفّض.
+  Future<void> addPayment(Payment payment, {double packageDiscount = 0}) async {
     try {
       await _dbService.insertPayment(payment);
+      if (packageDiscount > 0.01) {
+        await _dbService.insertPayment(Payment(
+          studentId: payment.studentId,
+          date: payment.date,
+          amount: packageDiscount,
+          note: kPackageProrateNote,
+          storedKind: PaymentKind.writeOff,
+          createdAt: DateTime.now(),
+        ));
+      }
       await loadPayments();
       _refreshDashboard();
       unawaited(ParentPortalService().pushStudentSummary(payment.studentId));

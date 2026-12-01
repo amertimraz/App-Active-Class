@@ -1,4 +1,5 @@
 // lib/utils/pricing_helper.dart
+import 'package:active_class/config/constants.dart';
 import 'package:active_class/models/attendance_model.dart';
 import 'package:active_class/models/group_model.dart';
 import 'package:active_class/models/payment_model.dart';
@@ -91,17 +92,48 @@ class PricingHelper {
     return (completed: k ~/ n, inCurrent: k % n, size: n);
   }
 
-  /// الباقة الأولى (من 0) اللي بتتحسب على [student]: اللي كان فيها وقت انضمامه لو
-  /// انضم في النص الأول منها، وإلا اللي بعدها. من قبل تاريخ البداية = من الأولى.
+  /// الباقة الأولى (من 0) اللي بتتحسب على [student]: الباقة اللي فيها أول حصة ليه (من
+  /// تاريخ انضمامه). بتتحسب بسعرها العادي؛ لو دخل متأخر في نصها المدرّس بيقرر
+  /// يخفّضها وقت الدفع (راجع [packageShortfall]). من قبل تاريخ البداية = من الأولى.
   static int _firstChargeablePackage(
       Student student, Group group, List<DateTime> days) {
     final since = student.attendanceStart ?? student.createdAt;
     if (since == null) return 0;
     final joined = _day(since);
     final before = days.where((d) => d.isBefore(joined)).length;
-    final n = group.effectivePackageSessions;
-    final pos = (before % n) + 1; // ترتيب أول حصة بعد انضمامه جوه الباقة
-    return pos <= n ~/ 2 ? before ~/ n : before ~/ n + 1;
+    return before ~/ group.effectivePackageSessions;
+  }
+
+  /// spec 060 — طالب دخل في نص باقة: كام حصة من أول باقة ليه فاتته قبل انضمامه، وسعر مقترح
+  /// بنسبة الحصص اللي هيحضرها (مقرّب لأقرب 5). بيرجّع null لو مفيش نقص، أو اتخفّض قبل كده
+  /// ([kPackageProrateNote])، أو الطالب دفع أول باقته بالفعل.
+  static PackageShortfall? packageShortfall({
+    required Student student,
+    required Group? group,
+    required List<Payment> payments,
+    List<Student>? siblingGroupMembers,
+  }) {
+    if (!_packageActive(group) || student.isFullyExempt) return null;
+    final g = group!;
+    if (payments.any((p) => p.isWriteOff && p.note == kPackageProrateNote)) {
+      return null;
+    }
+    final days = packageSessionDays(g);
+    final since = student.attendanceStart ?? student.createdAt;
+    if (since == null) return null;
+    final joined = _day(since);
+    final n = g.effectivePackageSessions;
+    final missed = days.where((d) => d.isBefore(joined)).length % n;
+    if (missed <= 0) return null;
+    final full = _flatBase(student, clock(), siblingGroupMembers) *
+        (1 - student.exemptPercent / 100);
+    if (full <= 0) return null;
+    final paid = payments.fold<double>(0, (s, p) => s + p.amount);
+    if (paid >= full - 0.5) return null;
+    final suggested = _roundTo5(full * (n - missed) / n).clamp(0.0, full);
+    if (suggested >= full) return null;
+    return PackageShortfall(
+        missed: missed, size: n, fullPrice: full, suggested: suggested);
   }
 
   /// تواريخ اكتمال الباقات اللي بتتحسب على [student] (من أول باقة تخصه).
@@ -619,5 +651,31 @@ class PricingHelper {
         student.effectivePrice;
 
     return (debt - todayValue) > 0.01;
+  }
+}
+
+/// طالب دخل في نص باقة: عدد الحصص اللي فاتته، وسعر الباقة الكامل، والسعر المقترح بالنسبة.
+class PackageShortfall {
+  final int missed; // حصص فاتته من الباقة
+  final int size; // حصص الباقة
+  final double fullPrice;
+  final double suggested;
+  const PackageShortfall({
+    required this.missed,
+    required this.size,
+    required this.fullPrice,
+    required this.suggested,
+  });
+
+  int get attends => size - missed;
+
+  /// الفرق اللي بيتسقط لو المدرّس اعتمد السعر المقترح.
+  double get discount => fullPrice - suggested;
+
+  /// «بحصة» / «بحصتين» / «بـ3 حصص» / «بـ12 حصة».
+  String get missedLabel {
+    if (missed == 1) return 'بحصة';
+    if (missed == 2) return 'بحصتين';
+    return missed <= 10 ? 'بـ$missed حصص' : 'بـ$missed حصة';
   }
 }

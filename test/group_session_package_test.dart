@@ -140,17 +140,22 @@ void main() {
   });
 
   group('طالب انضم في نص الباقة', () {
-    test('انضم قبل منتصف باقة ⟹ يدفعها كاملة', () {
+    test('الباقة اللي دخل فيها بتتحسب بسعرها العادي (التخفيض بيتم من شاشة الدفع)', () {
       PricingHelper.groupSessionDays = {1: days(8)};
-      // انضم بعد حصتين (قبل المنتصف).
+      // انضم بعد حصتين.
       final s = student(since: DateTime(2026, 8, 14).add(const Duration(days: 3 * 2)));
       expect(debt(pkg(), s), 100);
     });
 
-    test('انضم بعد منتصف باقة ⟹ من الباقة اللي بعدها', () {
+    test('انضم بعد 6 حصص: باقتين مكتملتين بعد 16 حصة (200)', () {
       PricingHelper.groupSessionDays = {1: days(16)};
-      // انضم بعد 6 حصص (ترتيب 7 > 4): الباقة الأولى مش عليه، والتانية عليه.
       final s = student(since: DateTime(2026, 8, 14).add(const Duration(days: 3 * 6)));
+      expect(debt(pkg(), s), 200);
+    });
+
+    test('انضم مع بداية باقة جديدة: من اللي بعدها', () {
+      PricingHelper.groupSessionDays = {1: days(16)};
+      final s = student(since: DateTime(2026, 8, 14).add(const Duration(days: 3 * 8)));
       expect(debt(pkg(), s), 100);
     });
   });

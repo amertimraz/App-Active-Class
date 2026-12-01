@@ -21,6 +21,7 @@ import 'package:active_class/utils/helpers.dart';
 import 'package:active_class/utils/hardware_scan_buffer.dart';
 import 'package:active_class/widgets/app_panel.dart';
 import 'package:active_class/widgets/hardware_reader_widgets.dart';
+import 'package:active_class/widgets/package_shortfall_hint.dart';
 import 'qr_gallery_page.dart';
 
 // ══════════════════════════════════════════════════════════════════
@@ -1560,6 +1561,21 @@ class _PaymentPanel extends StatelessWidget {
                   _header(context, t),
                   _debtStrip(context, t),
                   const SizedBox(height: AppSpace.lg),
+                  // spec 060 — طالب دخل في نص باقة حصص: هنت بالسعر المقترح.
+                  Obx(() {
+                    final hint = controller.packageShortfallHint;
+                    final applied = controller.packageShortfallApplied.value;
+                    if (hint == null) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpace.lg),
+                      child: PackageShortfallHint(
+                        shortfall: hint,
+                        applied: applied,
+                        onApply: controller.applyPackageShortfall,
+                        onUndo: controller.undoPackageShortfall,
+                      ),
+                    );
+                  }),
                   // (Obx عشان تتحدّث فور ما بيانات المجموعة توصل من قاعدة
                   // البيانات — مش قيمة المجموعة القديمة لطالب سابق).
                   Obx(

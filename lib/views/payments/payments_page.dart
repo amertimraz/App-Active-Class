@@ -13,6 +13,7 @@ import 'package:active_class/controllers/group_controller.dart';
 import 'package:active_class/controllers/attendance_controller.dart';
 import 'package:active_class/widgets/clock_text.dart';
 import 'package:active_class/utils/pricing_helper.dart';
+import 'package:active_class/widgets/package_shortfall_hint.dart';
 import 'package:active_class/models/payment_model.dart' show Payment;
 import 'package:active_class/models/student_model.dart' show Student;
 import 'package:active_class/models/group_model.dart' show Group;
@@ -1465,6 +1466,8 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
   late final TextEditingController _noteCtrl;
   late DateTime _date;
   bool _saving = false;
+  // spec 060 — المدرّس اعتمد السعر المقترح لطالب دخل في نص باقة حصص.
+  bool _shortApplied = false;
 
   @override
   void initState() {
@@ -1508,6 +1511,25 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
     );
   }
 
+  /// spec 060 — طالب في مجموعة باقة حصص دخل في نص الباقة: النقص والسعر المقترح.
+  PackageShortfall? _shortfall() {
+    final allStudents = Get.find<StudentController>().students;
+    final student =
+        allStudents.firstWhereOrNull((s) => s.id == widget.studentId);
+    if (student == null) return null;
+    final group = Get.find<GroupController>()
+        .groups
+        .firstWhereOrNull((g) => g.id == student.groupId);
+    return PricingHelper.packageShortfall(
+      student: student,
+      group: group,
+      payments: widget.controller.payments
+          .where((p) => p.studentId == widget.studentId)
+          .toList(),
+      siblingGroupMembers: allStudents,
+    );
+  }
+
   Future<void> _save() async {
     final text = _amountCtrl.text.trim();
     final parsed = double.tryParse(text);
@@ -1516,7 +1538,8 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
       return;
     }
     final remaining = _remainingDebt();
-    if (remaining != null && parsed > remaining + 0.01) {
+    final short = _shortApplied ? _shortfall() : null;
+    if (short == null && remaining != null && parsed > remaining + 0.01) {
       final proceed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -1549,6 +1572,7 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
           note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
           createdAt: DateTime.now(),
         ),
+        packageDiscount: short?.discount ?? 0,
       );
       if (mounted) {
         AppToast.success(
@@ -1691,6 +1715,23 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
                       );
                     }),
                     const SizedBox(height: AppSpace.md),
+
+                    // spec 060 — طالب دخل في نص باقة حصص: هنت بالسعر المقترح.
+                    if (_shortfall() case final short?) ...[
+                      PackageShortfallHint(
+                        shortfall: short,
+                        applied: _shortApplied,
+                        onApply: () => setState(() {
+                          _shortApplied = true;
+                          _amountCtrl.text = short.suggested.toStringAsFixed(0);
+                        }),
+                        onUndo: () => setState(() {
+                          _shortApplied = false;
+                          _amountCtrl.text = short.fullPrice.toStringAsFixed(0);
+                        }),
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                    ],
 
                     // التاريخ
                     Material(

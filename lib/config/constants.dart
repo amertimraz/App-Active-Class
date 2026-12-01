@@ -348,6 +348,8 @@ const String SETTING_CLOUD_BACKUP_PENDING_RETRIES = 'cloud_backup_pending_retrie
 // كإسقاط دفتري (مش تحصيل فعلي) — التطابق النصي التام هو المصدر الوحيد
 // للتمييز، بدون عمود جديد في جدول payments (راجع research.md #1).
 const String kDebtWriteOffNote = 'إسقاط مديونية';
+// spec 060 — إسقاط الفرق لما المدرّس يعتمد سعر مخفّض لطالب دخل في نص باقة حصص.
+const String kPackageProrateNote = 'تخفيض باقة';
 
 // "وضع الفريق" — أعمدة المزامنة المضافة على groups/students/attendance/payments،
 // وجدول الطابور المحلي (sync_outbox) اللي بيتفرّغ لسيرفر Supabase.

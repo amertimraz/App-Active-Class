@@ -48,6 +48,46 @@ class QRController extends GetxController {
   final Rx<double?> overrideAmount = Rx<double?>(null);
   final RxString overrideNote = ''.obs;
 
+  // spec 060 — طالب دخل في نص باقة حصص: المدرّس اعتمد السعر المقترح (الفرق بيتسقط بعد الدفع).
+  final RxBool packageShortfallApplied = false.obs;
+  double _packageDiscount = 0;
+
+  /// هنت «أقل من الباقة بحصتين» للطالب الممسوح (null لو مفيش). مش بيظهر لعرض الإخوة.
+  PackageShortfall? get packageShortfallHint {
+    if (isPreparingPayment.value) return null;
+    final s = scannedStudent.value;
+    if (s == null) return null;
+    if (s.siblingGroupId != null && s.siblingsTotal != null) return null;
+    return PricingHelper.packageShortfall(
+      student: s,
+      group: _scannedGroup.value,
+      payments: _scannedPayments,
+      siblingGroupMembers: _allStudents,
+    );
+  }
+
+  /// بيعتمد السعر المقترح: المبلغ يبقى السعر المخفّض، والفرق يتسقط مع الدفعة.
+  void applyPackageShortfall() {
+    final hint = packageShortfallHint;
+    if (hint == null) return;
+    // دفع مقدّم (الباقة لسه ما اتقفلتش) ممكن ما يكونش فيه شهر مختار — نختار أول شهر.
+    if (selectedMonths.isEmpty) {
+      final now = DateTime.now();
+      selectedMonths.add(upcomingMonths.isNotEmpty
+          ? upcomingMonths.first
+          : DateTime(now.year, now.month));
+    }
+    setOverride(amount: hint.suggested, note: 'سعر باقة مخفّض');
+    _packageDiscount = hint.discount;
+    packageShortfallApplied.value = true;
+  }
+
+  void undoPackageShortfall() {
+    setOverride(amount: null);
+    _packageDiscount = 0;
+    packageShortfallApplied.value = false;
+  }
+
   // للمجموعات المسعّرة بالحصة — لازم بيانات المجموعة والحضور عشان
   // نحسب المستحق الحقيقي بدل سعر ثابت شهري. Rx عشان الواجهة (اختيار
   // شهر مقابل دفع حصة) تتحدّث فورًا أول ما بيانات المجموعة توصل، مش
@@ -184,6 +224,12 @@ class QRController extends GetxController {
     // الواجهة ممكن تعرض استنتاج غلط (زي "مدفوع بالكامل لهذا الشهر")
     // بناءً على بيانات ناقصة/قديمة لحظة الانتقال بين طالب وتاني.
     isPreparingPayment.value = true;
+    if (packageShortfallApplied.value) {
+      overrideAmount.value = null;
+      overrideNote.value = '';
+    }
+    packageShortfallApplied.value = false;
+    _packageDiscount = 0;
     _scannedGroup.value = null;
     _scannedAttendance = [];
     _scannedPayments = [];
@@ -540,6 +586,16 @@ class QRController extends GetxController {
         createdAt: now,
       );
       lastConfirmedPaymentId.value = await _dbService.insertPayment(payment);
+      if (packageShortfallApplied.value && _packageDiscount > 0.01) {
+        await _dbService.insertPayment(Payment(
+          studentId: student.id!,
+          date: now,
+          amount: _packageDiscount,
+          note: kPackageProrateNote,
+          storedKind: PaymentKind.writeOff,
+          createdAt: now,
+        ));
+      }
       unawaited(ParentPortalService().pushStudentSummary(student.id!));
       _refreshDashboard();
       unawaited(NotificationService().scheduleLatePaymentReminder());
@@ -913,6 +969,8 @@ class QRController extends GetxController {
     totalAmount.value = 0;
     overrideAmount.value = null;
     overrideNote.value = '';
+    packageShortfallApplied.value = false;
+    _packageDiscount = 0;
     _scannedGroup.value = null;
     _scannedAttendance = [];
   }
