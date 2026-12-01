@@ -280,8 +280,8 @@ class WhatsAppAutoService {
     return items.length;
   }
 
-  /// رصيد الرسايل الشهري: المتبقي (مجاني + إضافي)، الحد المجاني، المستهلك،
-  /// الرصيد الإضافي. لو مفيش صف للشهر لسه بنقرا الحد الفعلي (إعداد المدرس أو
+  /// رصيد الرسايل (تراكمي، من غير تصفير شهري): المتبقي (مجاني + إضافي)، الحد المجاني،
+  /// المستهلك، الرصيد الإضافي. لو مفيش أي صف لسه بنقرا الحد الفعلي (إعداد المدرس أو
   /// الافتراضي) عشان العرض يبقى صح من أول مرة.
   Future<({int remaining, int limit, int used, int extra})?> loadQuota() async {
     final c = await _client();
@@ -289,12 +289,13 @@ class WhatsAppAutoService {
       throw const WaAutoException(
           'الجهاز ده مش مسجّل دخول بحساب. ادخل من «الحساب والفريق» بنفس رقم الترخيص وبعدين اضغط إعادة المحاولة');
     }
-    final now = DateTime.now();
-    final first = DateTime(now.year, now.month, 1);
+    // الرصيد تراكمي (مش بيتصفّر أول الشهر): أحدث صف هو الرصيد الحالي، حتى لو لسه
+    // ما اتنقلش لصف الشهر الجاري (بينتقل مع أول رسالة أو من السيرفر).
     final row = await c
         .from('wa_quota')
         .select('free_limit,used,extra_balance')
-        .eq('month', first.toIso8601String().substring(0, 10))
+        .order('month', ascending: false)
+        .limit(1)
         .maybeSingle();
     int limit;
     var used = 0;

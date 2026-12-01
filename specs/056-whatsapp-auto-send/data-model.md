@@ -41,3 +41,6 @@ team_id، month (date أول الشهر)، free_limit، used، extra_balance (ي
 - الغياب: ref = `date|group_id`؛ الإيصال: ref = `payment_id`؛ التأخر: ref = `ISO week`.
 - الاحتفاظ: السجل 90 يوم ثم يُحذف تلقائيًا.
 - حذف الطالب/الأرشفة: لا يغيّر السجل، لكن الطلبات `pending` للطالب تُلغى (`blocked: archived`).
+
+## تحديث 2026-12-01 — الرصيد تراكمي
+`wa_quota` فضل صف لكل شهر، لكن صف الشهر الجاري بيتولّد كنسخة من آخر صف قبله (`used` و`extra_balance` بيتنقلوا، والحد بيتحدّث من الإعداد الفعلي)، فمفيش تصفير أول الشهر. `wa_ensure_quota_row` / `wa_rollover_month()` (بيتنادوا من reserve وadmin_status وadmin_list وadd_balance)، والتطبيق بيقرا أحدث صف. migration: `supabase/migration_wa_lifetime_balance.sql` (نسخة احتياطية `wa_quota_backup_20261201` على السيرفر). ملاحظة: `ai_quota` (رصيد امتحان من ملف) لسه شهري.
