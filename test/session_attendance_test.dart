@@ -141,4 +141,21 @@ void main() {
             .length,
         1);
   });
+
+  test('حضور الطالب كضيف على مجموعة تانية مش حصة في مجموعته الأصلية', () {
+    final rows = buildSessionRows(
+      students: [st(1, 'أ'), st(2, 'ب')],
+      records: [
+        Attendance(
+            studentId: 1,
+            date: DateTime(2026, 10, 27, 9),
+            status: ATTENDANCE_PRESENT,
+            notes: 'guest=9'),
+        att(2, ATTENDANCE_PRESENT),
+      ],
+      day: day,
+    );
+    expect(rows.firstWhere((r) => r.student.id == 1).status, isNull);
+    expect(rows.firstWhere((r) => r.student.id == 2).status, isNotNull);
+  });
 }

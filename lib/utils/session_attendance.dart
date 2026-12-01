@@ -5,6 +5,7 @@
 import 'package:active_class/config/constants.dart';
 import 'package:active_class/models/attendance_model.dart';
 import 'package:active_class/models/student_model.dart';
+import 'package:active_class/utils/session_guest.dart';
 import 'package:active_class/utils/arabic_normalize.dart';
 
 enum SessionFilter { all, present, late, absent, unrecorded }
@@ -51,6 +52,8 @@ List<SessionRow> buildSessionRows({
 }) {
   final byStudent = <int, Attendance>{};
   for (final a in records) {
+    // طالب كان ضيف على مجموعة تانية: حضوره ده مش حصة في مجموعته الأصلية.
+    if (guestGroupIdOf(a) != null) continue;
     if (_sameDay(a.date, day)) byStudent.putIfAbsent(a.studentId, () => a);
   }
   final dayOnly = DateTime(day.year, day.month, day.day);

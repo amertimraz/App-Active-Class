@@ -1,5 +1,6 @@
 // lib/views/groups/group_details_page.dart
 import 'package:flutter/material.dart';
+import 'package:active_class/utils/session_guest.dart';
 import 'package:active_class/widgets/chalk_dialog.dart';
 import 'package:active_class/widgets/whatsapp_send_sheet.dart';
 import 'package:active_class/utils/whatsapp_targets.dart';
@@ -447,6 +448,8 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         final groupAttendance = attendanceController.attendance
             .where((a) =>
                 studentIds.contains(a.studentId) &&
+                // حضور الضيف (على مجموعة تانية) مش حصة في مجموعة الطالب الأصلية.
+                guestGroupIdOf(a) == null &&
                 !a.date.isBefore(fourMonthsAgo) &&
                 (sinceByStudent[a.studentId] == null ||
                     !a.date.isBefore(sinceByStudent[a.studentId]!)))
