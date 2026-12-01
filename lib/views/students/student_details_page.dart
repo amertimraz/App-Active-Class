@@ -597,7 +597,16 @@ class _StudentDetailsPageState extends State<StudentDetailsPage>
                   groupOverrides: Get.isRegistered<SessionOverrideController>()
                       ? Get.find<SessionOverrideController>()
                           .overrides
-                          .where((o) => o.groupId == s.groupId)
+                          .where((o) =>
+                              o.groupId == s.groupId &&
+                              // طالب اتنقل: الحصص الاستثنائية قبل انضمامه للمجموعة ما تخصّوش.
+                              (s.groupSince == null ||
+                                  !DateTime(o.date.year, o.date.month,
+                                          o.date.day)
+                                      .isBefore(DateTime(
+                                          s.groupSince!.year,
+                                          s.groupSince!.month,
+                                          s.groupSince!.day))))
                           .toList()
                       : const [],
                   archiveEvents: Get.isRegistered<AttendanceController>()
