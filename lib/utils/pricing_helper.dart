@@ -92,12 +92,22 @@ class PricingHelper {
     return (completed: k ~/ n, inCurrent: k % n, size: n);
   }
 
+  /// تاريخ انضمام الطالب لمجموعة الباقة الحالية: الأحدث بين بداية حضوره وتاريخ نقله لها
+  /// (spec 060). طالب اتنقل بيتعامل كطالب جديد في المجموعة الجديدة.
+  static DateTime? _packageJoin(Student student) {
+    final a = student.attendanceStart ?? student.createdAt;
+    final g = student.groupSince;
+    if (a == null) return g;
+    if (g == null) return a;
+    return g.isAfter(a) ? g : a;
+  }
+
   /// الباقة الأولى (من 0) اللي بتتحسب على [student]: الباقة اللي فيها أول حصة ليه (من
   /// تاريخ انضمامه). بتتحسب بسعرها العادي؛ لو دخل متأخر في نصها المدرّس بيقرر
   /// يخفّضها وقت الدفع (راجع [packageShortfall]). من قبل تاريخ البداية = من الأولى.
   static int _firstChargeablePackage(
       Student student, Group group, List<DateTime> days) {
-    final since = student.attendanceStart ?? student.createdAt;
+    final since = _packageJoin(student);
     if (since == null) return 0;
     final joined = _day(since);
     final before = days.where((d) => d.isBefore(joined)).length;
@@ -170,7 +180,7 @@ class PricingHelper {
       return null;
     }
     final days = packageSessionDays(g);
-    final since = student.attendanceStart ?? student.createdAt;
+    final since = _packageJoin(student);
     if (since == null) return null;
     final joined = _day(since);
     final n = g.effectivePackageSessions;

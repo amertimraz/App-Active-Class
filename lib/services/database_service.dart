@@ -357,6 +357,7 @@ class DatabaseService {
         $COL_STUDENT_SIBLINGS_FROM TEXT,
         $COL_STUDENT_CREATED_AT TEXT DEFAULT CURRENT_TIMESTAMP,
         $COL_STUDENT_ATTENDANCE_START TEXT,
+        $COL_STUDENT_GROUP_SINCE TEXT,
         $COL_STUDENT_GUARDIAN_PHONE TEXT,
         $COL_STUDENT_STUDENT_PHONE TEXT,
         $COL_STUDENT_GUARDIAN_WHATSAPP TEXT,
@@ -966,6 +967,14 @@ class DatabaseService {
       } catch (_) {}
     }
 
+    if (oldVersion < 48) {
+      // spec 060 — تاريخ الانضمام للمجموعة الحالية (يمنع حضور القديم من تضخيم حصص المجموعة الجديدة).
+      try {
+        await db.execute(
+            'ALTER TABLE $TABLE_STUDENTS ADD COLUMN $COL_STUDENT_GROUP_SINCE TEXT');
+      } catch (_) {}
+    }
+
     if (oldVersion < 47) {
       // spec 060 — باقة الحصص: عدد حصص الباقة وتاريخ البداية (null لباقي الأنواع).
       try {
@@ -1559,6 +1568,8 @@ class DatabaseService {
         WHERE s.$COL_STUDENT_GROUP_ID IS NOT NULL
           AND a.$COL_ATTENDANCE_STATUS IN (?, ?)
           AND (a.$COL_ATTENDANCE_NOTES IS NULL OR a.$COL_ATTENDANCE_NOTES NOT LIKE 'guest=%')
+          AND (s.$COL_STUDENT_GROUP_SINCE IS NULL
+               OR substr(a.$COL_ATTENDANCE_DATE, 1, 10) >= substr(s.$COL_STUDENT_GROUP_SINCE, 1, 10))
         GROUP BY s.$COL_STUDENT_GROUP_ID, substr(a.$COL_ATTENDANCE_DATE, 1, 10)
       ''', [ATTENDANCE_PRESENT, ATTENDANCE_LATE]);
       final cancelled = <String>{};

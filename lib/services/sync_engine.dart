@@ -766,6 +766,9 @@ class SyncEngine with WidgetsBindingObserver {
           'guardian_whatsapp': payload[COL_STUDENT_GUARDIAN_WHATSAPP],
           'birth_date': payload[COL_STUDENT_BIRTH_DATE],
           'attendance_start': payload[COL_STUDENT_ATTENDANCE_START],
+          // spec 060 — بيتبعت بس لو متحدد (نفس نمط siblings_from).
+          if (payload[COL_STUDENT_GROUP_SINCE] != null)
+            'group_since': payload[COL_STUDENT_GROUP_SINCE],
           'exempt_percent': payload[COL_STUDENT_EXEMPT_PERCENT],
           'exempt_reason': payload[COL_STUDENT_EXEMPT_REASON],
           // العمود البعيد boolean بينما المحلي INTEGER (0/1) — بنفس نمط
@@ -2235,6 +2238,7 @@ class SyncEngine with WidgetsBindingObserver {
           COL_STUDENT_GUARDIAN_WHATSAPP: remote['guardian_whatsapp'],
           COL_STUDENT_BIRTH_DATE: remote['birth_date'],
           COL_STUDENT_ATTENDANCE_START: remote['attendance_start'],
+          COL_STUDENT_GROUP_SINCE: remote['group_since'],
           COL_STUDENT_EXEMPT_PERCENT: remote['exempt_percent'],
           COL_STUDENT_EXEMPT_REASON: remote['exempt_reason'],
           // العمود المحلي INTEGER (0/1) بينما Supabase بيرجّعه boolean —

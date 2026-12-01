@@ -267,4 +267,39 @@ void main() {
       expect(due(DateTime(2027, 1, 1)), 0);
     });
   });
+
+  group('طالب اتنقل لمجموعة الباقة (groupSince)', () {
+    test('بيتعامل كطالب جديد: الباقات اللي اتقفلت قبل نقله ما بتتحسبش عليه', () {
+      // 16 حصة للمجموعة = باقتين مقفولتين. دخلها بعد الحصة الـ16 (حضوره القديم كان في مجموعة تانية).
+      PricingHelper.groupSessionDays = {1: days(16)};
+      final moved = Student(
+        id: 1,
+        name: 'ط',
+        code: 'c',
+        groupId: 1,
+        price: 100,
+        attendanceStart: DateTime(2026, 8, 14), // بداية حضوره الأصلية
+        groupSince: DateTime(2026, 8, 14).add(const Duration(days: 3 * 16)),
+      );
+      expect(debt(pkg(), moved), 0);
+      // من غير groupSince كان هيتحاسب على الباقتين (200).
+      expect(debt(pkg(), student()), 200);
+    });
+
+    test('انضم في نص باقة: hint النقص محسوب من تاريخ النقل', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      final moved = Student(
+        id: 1,
+        name: 'ط',
+        code: 'c',
+        groupId: 1,
+        price: 100,
+        attendanceStart: DateTime(2026, 8, 14),
+        groupSince: DateTime(2026, 8, 14).add(const Duration(days: 3 * 6)),
+      );
+      final sf = PricingHelper.packageShortfall(
+          student: moved, group: pkg(), payments: const [])!;
+      expect(sf.missed, 6);
+    });
+  });
 }

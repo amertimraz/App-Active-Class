@@ -119,4 +119,26 @@ void main() {
     final s = summarizeSession(rows);
     expect([s.absent, s.unrecorded, s.total], [120, 80, 200]);
   });
+
+  test('طالب منقول: أيام قبل groupSince ما بتظهرش (حتى لو ليه سجل)، ومن بعده بتظهر', () {
+    final moved = Student(
+      id: 1,
+      name: 'م',
+      code: 'm',
+      groupId: 1,
+      price: 0,
+      groupSince: DateTime(2026, 10, 28),
+    );
+    expect(
+        buildSessionRows(
+            students: [moved],
+            records: [att(1, ATTENDANCE_PRESENT)],
+            day: day),
+        isEmpty);
+    expect(
+        buildSessionRows(
+            students: [moved], records: const [], day: DateTime(2026, 10, 28))
+            .length,
+        1);
+  });
 }

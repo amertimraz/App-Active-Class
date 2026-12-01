@@ -39,7 +39,7 @@ const double BORDER_RADIUS_LARGE = 16.0;
 
 // Database
 const String DATABASE_NAME = 'active_class.db';
-const int DATABASE_VERSION = 47;
+const int DATABASE_VERSION = 48;
 
 // Table Names
 const String TABLE_GROUPS = 'groups';
@@ -169,6 +169,7 @@ const String COL_STUDENT_GUARDIAN_PHONE = 'guardian_phone';
 // رقم الطالب نفسه (اختياري، مُزامَن) — v40: لرسائل واتساب للطالب.
 const String COL_STUDENT_STUDENT_PHONE = 'student_phone';
 const String COL_STUDENT_GUARDIAN_WHATSAPP = 'guardian_whatsapp'; // spec 033
+const String COL_STUDENT_GROUP_SINCE = 'group_since'; // spec 060 — تاريخ الانضمام للمجموعة الحالية
 const String COL_STUDENT_BIRTH_DATE = 'birth_date';
 const String COL_STUDENT_EXEMPT_PERCENT = 'exempt_percent';
 const String COL_STUDENT_EXEMPT_REASON  = 'exempt_reason';

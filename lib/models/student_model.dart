@@ -20,6 +20,9 @@ class Student {
       siblingsFrom; // أول شهر بسعر الإخوة؛ null = كل الشهور
   final DateTime? createdAt;
   final DateTime? attendanceStart;
+  /// spec 060 — أول يوم للطالب في مجموعته الحالية (بيتحدد عند النقل). حضوره قبل التاريخ ده
+  /// ما بيتعدّش من أيام حصص المجموعة. null = من البداية.
+  final DateTime? groupSince;
   final String? guardianPhone;
   final String? studentPhone; // رقم الطالب نفسه (اختياري) — v40
   final String?
@@ -45,6 +48,7 @@ class Student {
     this.siblingsFrom,
     this.createdAt,
     this.attendanceStart,
+    this.groupSince,
     this.guardianPhone,
     this.studentPhone,
     this.guardianWhatsapp,
@@ -80,6 +84,7 @@ class Student {
       'siblings_from': siblingsFrom?.toIso8601String(),
       'created_at': createdAt?.toIso8601String(),
       'attendance_start': attendanceStart?.toIso8601String(),
+      'group_since': groupSince?.toIso8601String(),
       'guardian_phone': guardianPhone,
       'student_phone': studentPhone,
       'guardian_whatsapp': guardianWhatsapp,
@@ -114,6 +119,9 @@ class Student {
           : null,
       attendanceStart: map['attendance_start'] != null
           ? DateTime.parse(map['attendance_start'] as String)
+          : null,
+      groupSince: map['group_since'] != null
+          ? DateTime.tryParse(map['group_since'] as String)
           : null,
       guardianPhone: map['guardian_phone'] as String?,
       studentPhone: map['student_phone'] as String?,
@@ -160,6 +168,8 @@ class Student {
     DateTime? siblingsFrom,
     DateTime? createdAt,
     DateTime? attendanceStart,
+    DateTime? groupSince,
+    bool clearGroupSince = false,
     String? guardianPhone,
     String? studentPhone,
     bool clearStudentPhone = false,
@@ -201,6 +211,7 @@ class Student {
           clearSiblingsFrom ? null : (siblingsFrom ?? this.siblingsFrom),
       createdAt: createdAt ?? this.createdAt,
       attendanceStart: attendanceStart ?? this.attendanceStart,
+      groupSince: clearGroupSince ? null : (groupSince ?? this.groupSince),
       guardianPhone: guardianPhone ?? this.guardianPhone,
       studentPhone:
           clearStudentPhone ? null : (studentPhone ?? this.studentPhone),

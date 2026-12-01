@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:active_class/config/theme.dart';
+import 'package:active_class/utils/helpers.dart';
 import 'package:active_class/controllers/student_controller.dart';
 import 'package:active_class/models/student_model.dart';
 import 'package:active_class/models/group_model.dart';
@@ -92,6 +93,9 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
   late final TextEditingController _sibTotalCtrl;
 
   DateTime? _attendanceStart;
+  // spec 060 — أول يوم في المجموعة الحالية. عند النقل بيتحدد النهارده تلقائي (ويتعدّل).
+  DateTime? _groupSince;
+  bool _groupSinceTouched = false;
   // أول شهر بسعر الإخوة (null = كل الشهور). لو المدرس ما لمسهوش وربط إخوة جداد
   // بيتحدد تلقائي بالشهر الحالي، عشان الشهور اللي فاتت تفضل بسعره القديم.
   DateTime? _siblingsFrom;
@@ -121,6 +125,16 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
 
   late final StudentController _sc;
 
+  /// اتغيّرت المجموعة في الشيت ده؟
+  bool get _groupChanged =>
+      _selectedGroup != null && _selectedGroup!.id != widget.student.groupId;
+
+  /// التاريخ اللي هيتخزّن: عند النقل النهارده (ما لم يعدّله المدرس)، وإلا القيمة الحالية.
+  DateTime? get _groupSinceToSave {
+    final d = _groupChanged && !_groupSinceTouched ? DateTime.now() : _groupSince;
+    return d == null ? null : DateTime(d.year, d.month, d.day);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -133,6 +147,7 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
     _sibTotalCtrl =
         TextEditingController(text: s.siblingsTotal?.toString() ?? '');
     _attendanceStart = s.attendanceStart ?? DateTime.now();
+    _groupSince = s.groupSince;
     _siblingsFrom = s.siblingsFrom;
     _birthDate = s.birthDate;
     _code = s.code;
@@ -323,6 +338,8 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
         clearSiblingsFrom:
             _siblings.isEmpty || (explicit && _siblingsFrom == null),
         attendanceStart: _attendanceStart,
+        groupSince: _groupSinceToSave,
+        clearGroupSince: _groupSinceToSave == null,
         guardianPhone:
             _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
         guardianWhatsapp: _whatsappCtrl.text.trim().isEmpty
@@ -516,6 +533,41 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
                           ));
                         }
                       },
+                    ),
+                    const SizedBox(height: 12),
+                    StudentDateButton(
+                      fieldLabel: _groupChanged
+                          ? 'منقول للمجموعة من'
+                          : 'في المجموعة دي من',
+                      dense: true,
+                      icon: Icons.swap_horiz_rounded,
+                      label: _groupChanged || _groupSince != null
+                          ? FormatHelper.formatDate(
+                              _groupSinceToSave ?? DateTime.now())
+                          : 'من البداية',
+                      hasValue: _groupChanged || _groupSince != null,
+                      color: primary,
+                      onTap: () async {
+                        final p = await showDatePicker(
+                          context: context,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                          initialDate: _groupSinceToSave ?? DateTime.now(),
+                        );
+                        if (p != null) {
+                          setState(() {
+                            _groupSince = p;
+                            _groupSinceTouched = true;
+                          });
+                        }
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'حضوره قبل التاريخ ده ما بيتحسبش من حصص المجموعة (مهم لباقة الحصص).',
+                        style: AppType.caption.copyWith(color: t.inkSoft),
+                      ),
                     ),
                     const SizedBox(height: 12),
                   ],

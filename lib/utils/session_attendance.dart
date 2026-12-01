@@ -42,7 +42,7 @@ bool _sameDay(DateTime a, DateTime b) =>
 /// roster الحصة: طلاب [students] (المفروض طلاب المجموعة) بحالتهم في [day].
 /// - المؤرشف بيظهر بس لو له سجل حضور في اليوم ده (عشان الحصص القديمة
 ///   تفضل صحيحة).
-/// - اللي `attendanceStart` بتاعه بعد [day] بيتستبعد.
+/// - اللي `attendanceStart` بتاعه بعد [day] بيتستبعد (والمنقول قبل `groupSince` كمان).
 /// - [records] أي سجلات (بتتفلتر بـ[day] هنا)، وبترتّب النتيجة بالاسم.
 List<SessionRow> buildSessionRows({
   required Iterable<Student> students,
@@ -58,6 +58,12 @@ List<SessionRow> buildSessionRows({
   for (final s in students) {
     final rec = s.id == null ? null : byStudent[s.id];
     if (s.isArchived && rec == null) continue;
+    // طالب اتنقل للمجموعة: أيامه قبل تاريخ النقل تخص مجموعته القديمة (spec 060).
+    final since = s.groupSince;
+    if (since != null &&
+        DateTime(since.year, since.month, since.day).isAfter(dayOnly)) {
+      continue;
+    }
     final start = s.attendanceStart;
     if (start != null &&
         DateTime(start.year, start.month, start.day).isAfter(dayOnly) &&

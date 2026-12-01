@@ -119,4 +119,35 @@ void main() {
     expect(g.packageSessions, 8);
     expect(g.packageStartDate, DateTime(2026, 8, 14));
   });
+
+  test('طالب اتنقل: حضوره قبل تاريخ النقل ما بيتعدش لمجموعته الجديدة', () async {
+    final a = await db.insertGroup(Group(name: 'A', code: 'A-', price: 100));
+    final b = await db.insertGroup(Group(name: 'B', code: 'B-', price: 100));
+    final moved = await db.insertStudent(Student(
+      name: 'M',
+      code: 'M-1',
+      groupId: b,
+      price: 100,
+      createdAt: DateTime(2026, 8, 1),
+      attendanceStart: DateTime(2026, 8, 1),
+      groupSince: DateTime(2026, 10, 1),
+    ));
+    await att(moved, DateTime(2026, 9, 1, 18), ATTENDANCE_PRESENT); // كان في A
+    await att(moved, DateTime(2026, 9, 3, 18), ATTENDANCE_PRESENT); // كان في A
+    await att(moved, DateTime(2026, 10, 1, 18), ATTENDANCE_PRESENT); // يوم النقل: بيتعد
+    await att(moved, DateTime(2026, 10, 4, 18), ATTENDANCE_PRESENT);
+
+    await db.refreshGroupSessionDays();
+    expect(PricingHelper.groupSessionDays[b],
+        [DateTime(2026, 10, 1), DateTime(2026, 10, 4)]);
+    expect(PricingHelper.groupSessionDays[a], isNull);
+  });
+
+  test('Student: حفظ وقراءة groupSince', () async {
+    final g = await db.insertGroup(Group(name: 'A', code: 'A-', price: 100));
+    final id = await db.insertStudent(Student(
+        name: 'S', code: 'S-1', groupId: g, price: 100, groupSince: DateTime(2026, 10, 1)));
+    final back = (await db.getAllStudents()).firstWhere((x) => x.id == id);
+    expect(back.groupSince, DateTime(2026, 10, 1));
+  });
 }

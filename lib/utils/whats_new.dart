@@ -25,6 +25,13 @@ class ReleaseNote {
 
 /// الأحدث أولًا.
 const List<ReleaseNote> kReleaseNotes = [
+  ReleaseNote('1.2.96', [
+    ReleaseItem(
+      'نقل الطالب بين المجموعات صح',
+      'بتحدد تاريخ النقل، وحضوره القديم ما بيتحسبش حصص في المجموعة الجديدة (قائمة الحصص وباقات الحصص).',
+      icon: 'settings',
+    ),
+  ]),
   ReleaseNote('1.2.95', [
     ReleaseItem(
       'باقة حصص للمجموعة',
