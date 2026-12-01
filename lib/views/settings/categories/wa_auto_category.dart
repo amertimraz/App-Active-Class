@@ -138,7 +138,7 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
           ChalkRule(
               icon: Icons.paid_rounded,
               text:
-                  'الخدمة برسوم: باقات رسايل (رصيد مش بيتصفّر)، وبتتفعّل من الإدارة بعد ما تتفق على الباقة.'),
+                  'الخدمة برسوم: رصيد رسايل مش مربوط بمدة، وبتتفعّل من الإدارة بعد ما تتفق على الباقة.'),
           ChalkRule(
               icon: Icons.how_to_reg_rounded,
               text: 'لازم تسجّل موافقة ولي الأمر الأول.'),
@@ -186,7 +186,7 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
       icon: Icons.lock_rounded,
       tone: act.paused ? ChalkTone.caution : ChalkTone.neutral,
       title: act.paused ? 'الخدمة موقوفة من الإدارة' : 'محتاجة تفعيل من الإدارة',
-      subtitle: act.paused ? null : 'خدمة برسوم · باقات رسايل (رصيد مش بيتصفّر)',
+      subtitle: act.paused ? null : 'خدمة برسوم · رصيد رسايل مش مربوط بمدة',
       body: act.paused
           ? const [
               ChalkRule(
@@ -401,7 +401,7 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
         ? 'الخدمة موقوفة من الإدارة. كلّمنا على واتساب لإعادة تشغيلها.'
         : requested
             ? 'طلبك اتبعت — هنرد عليك بالباقات والأسعار ونفعّل الخدمة. تقدر تبعته تاني لو اتأخرنا.'
-            : 'خدمة مدفوعة بباقات رسايل (رصيد مش بيتصفّر)، ومقفولة لحد ما الإدارة تفتحها لحسابك. ابعت طلب التفعيل على واتساب وهنرد عليك بالباقات والأسعار.';
+            : 'خدمة مدفوعة برصيد رسايل مش مربوط بمدة، ومقفولة لحد ما الإدارة تفتحها لحسابك. ابعت طلب التفعيل على واتساب وهنرد عليك بالباقات والأسعار.';
     return Container(
       padding: const EdgeInsets.all(AppSpace.md),
       decoration: BoxDecoration(
@@ -790,7 +790,7 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
                 const SizedBox(height: AppSpace.sm),
                 Row(children: [
                   Expanded(
-                    child: Text('باقتك: استهلكت ${q.used} من ${q.limit} رسالة · الرصيد مش بيتصفّر أول الشهر',
+                    child: Text('باقتك: استهلكت ${q.used} من ${q.limit} رسالة · الرصيد مش مربوط بشهر ولا مدة',
                         style: AppType.caption.copyWith(color: t.inkFaint)),
                   ),
                 ]),
@@ -994,7 +994,7 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
                       ? 'الإرسال التلقائي موقوف لحسابك. كلّمنا على واتساب عشان نعرف السبب ونرجّعه.'
                       : requested
                           ? 'طلبك اتبعت — هنرد عليك بالباقات والأسعار ونفتح الخدمة لحسابك.'
-                          : 'خدمة مدفوعة بباقات رسايل (رصيد مش بيتصفّر). ابعت طلب التفعيل وهنرد عليك بالباقات والأسعار ونفتحها لحسابك.',
+                          : 'خدمة مدفوعة برصيد رسايل مش مربوط بمدة. ابعت طلب التفعيل وهنرد عليك بالباقات والأسعار ونفتحها لحسابك.',
                   style: AppType.body.copyWith(color: t.boardInk, height: 1.6),
                 ),
                 const SizedBox(height: AppSpace.md),
@@ -1043,7 +1043,7 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
                   ChalkRule(
                       icon: Icons.paid_rounded,
                       text:
-                          'الخدمة برسوم: باقات رسايل (رصيد مش بيتصفّر)، وأسعارها بنبعتها لك مع الرد على طلبك.',
+                          'الخدمة برسوم: رصيد رسايل مش مربوط بمدة، وأسعارها بنبعتها لك مع الرد على طلبك.',
                       color: t.caution),
                   for (final (icon, text) in steps)
                     ChalkRule(icon: icon, text: text, color: t.brand),

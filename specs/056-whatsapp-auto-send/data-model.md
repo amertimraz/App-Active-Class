@@ -42,5 +42,5 @@ team_id، month (date أول الشهر)، free_limit، used، extra_balance (ي
 - الاحتفاظ: السجل 90 يوم ثم يُحذف تلقائيًا.
 - حذف الطالب/الأرشفة: لا يغيّر السجل، لكن الطلبات `pending` للطالب تُلغى (`blocked: archived`).
 
-## تحديث 2026-12-01 — الرصيد تراكمي
-`wa_quota` فضل صف لكل شهر، لكن صف الشهر الجاري بيتولّد كنسخة من آخر صف قبله (`used` و`extra_balance` بيتنقلوا، والحد بيتحدّث من الإعداد الفعلي)، فمفيش تصفير أول الشهر. `wa_ensure_quota_row` / `wa_rollover_month()` (بيتنادوا من reserve وadmin_status وadmin_list وadd_balance)، والتطبيق بيقرا أحدث صف. migration: `supabase/migration_wa_lifetime_balance.sql` (نسخة احتياطية `wa_quota_backup_20261201` على السيرفر). ملاحظة: `ai_quota` (رصيد امتحان من ملف) لسه شهري.
+## تحديث 2026-12-01 — الرصيد عام (مالوش علاقة بالشهور)
+رصيد الواتساب التلقائي بقى صف واحد لكل مدرس في `wa_balance(owner_id, free_limit, used, extra_balance)`، من غير شهر. `wa_quota` بقت view فوقه (security_invoker، `month` = الشهر الجاري شكلي) عشان نسخ التطبيق القديمة تفضل شغّالة. الدوال (`wa_reserve_quota`، `wa_release_quota`، `wa_admin_status`، `wa_admin_set_limit`، `wa_admin_add_balance`، `wa_admin_list`) بتشتغل على `wa_balance`. migration: `supabase/migration_wa_balance_global.sql` (الجدول الشهري القديم اتسمّى `wa_quota_monthly_old`، ونسخة `wa_quota_backup_20261201`). ملاحظة: `ai_quota` (رصيد امتحان من ملف) لسه شهري.
