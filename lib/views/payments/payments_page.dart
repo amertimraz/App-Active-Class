@@ -176,9 +176,13 @@ class _PaymentsPageState extends State<PaymentsPage> {
             );
             final remaining =
                 (due - paid).clamp(0.0, double.infinity).toDouble();
+            final pkgState = PricingHelper.packagePayState(
+                student: s, group: group, debt: remaining);
             final status = s.isFullyExempt
                 ? 'مُعفى'
-                : remaining <= 0
+                : pkgState == PackagePayState.running
+                    ? 'باقة جارية'
+                    : remaining <= 0
                     ? 'مدفوع بالكامل'
                     : paid > 0
                         ? 'جزئي'
@@ -390,11 +394,13 @@ class _PaymentsPageState extends State<PaymentsPage> {
                     spacing: AppSpace.sm,
                     runSpacing: AppSpace.sm,
                     children: [
-                      for (final s in const [
+                      for (final s in [
                         'الكل',
                         'متأخر',
                         'جزئي',
                         'مدفوع بالكامل',
+                        if (allRows.any((r) => r.status == 'باقة جارية'))
+                          'باقة جارية',
                         'مُعفى'
                       ])
                         _StatusTab(
@@ -1511,6 +1517,23 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
     );
   }
 
+  /// باقة حصص لسه ما اتقفلتش: بدل «مفيهوش مديونية» نوضّح الباقة الجارية.
+  String? _packageRunningText() {
+    final allStudents = Get.find<StudentController>().students;
+    final student =
+        allStudents.firstWhereOrNull((s) => s.id == widget.studentId);
+    if (student == null) return null;
+    final group = Get.find<GroupController>()
+        .groups
+        .firstWhereOrNull((g) => g.id == student.groupId);
+    if (group == null || !group.isPackage || group.packageStartDate == null) {
+      return null;
+    }
+    final p = PricingHelper.packageProgress(group);
+    return 'الباقة الجارية: ${p.inCurrent} من ${p.size} حصة — لسه ما اتقفلتش، '
+        'فمفيش مستحق دلوقتي (تقدر تدفعها مقدّمًا)';
+  }
+
   /// spec 060 — طالب في مجموعة باقة حصص دخل في نص الباقة: النقص والسعر المقترح.
   PackageShortfall? _shortfall() {
     final allStudents = Get.find<StudentController>().students;
@@ -1675,7 +1698,8 @@ class _AddPaymentSheetState extends State<_AddPaymentSheet> {
                                 const SizedBox(width: AppSpace.sm),
                                 Expanded(
                                   child: Text(
-                                      'الطالب مفيهوش أي مديونية حاليًا',
+                                      _packageRunningText() ??
+                                          'الطالب مفيهوش أي مديونية حاليًا',
                                       style: AppType.body
                                           .copyWith(color: on.positive)),
                                 ),

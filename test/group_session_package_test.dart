@@ -160,6 +160,48 @@ void main() {
     });
   });
 
+  group('حالة الدفع (packagePayState)', () {
+    PackagePayState? state(Group g, Student s, {double paid = 0}) {
+      final d = debt(g, s, paid: paid);
+      return PricingHelper.packagePayState(student: s, group: g, debt: d);
+    }
+
+    test('ولا باقة اتقفلت: باقة جارية (حتى لو ما دفعش)', () {
+      PricingHelper.groupSessionDays = {1: days(5)};
+      expect(state(pkg(), student()), PackagePayState.running);
+    });
+
+    test('اتقفلت باقة ودفعها: مدفوع بالكامل', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      expect(state(pkg(), student(), paid: 100), PackagePayState.paidUp);
+    });
+
+    test('دفع وبدأت باقة جديدة (9 حصص): لسه مدفوع بالكامل', () {
+      PricingHelper.groupSessionDays = {1: days(9)};
+      expect(state(pkg(), student(), paid: 100), PackagePayState.paidUp);
+    });
+
+    test('اتقفلت باقة وما دفعش: عليه مبلغ، مفيش حالة', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      expect(state(pkg(), student()), isNull);
+    });
+
+    test('مجموعة مش باقة أو معفى بالكامل: مفيش حالة', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      expect(
+          PricingHelper.packagePayState(
+              student: student(), group: Group(id: 1, name: 'ش'), debt: 0),
+          isNull);
+      expect(state(pkg(), student(exempt: 100)), isNull);
+    });
+
+    test('عدد الباقات اللي اتقفلت على الطالب', () {
+      PricingHelper.groupSessionDays = {1: days(17)};
+      expect(PricingHelper.packagesClosedFor(student(), pkg()), 2);
+      expect(PricingHelper.packagesClosedFor(student(), Group(id: 1, name: 'ش')), 0);
+    });
+  });
+
   group('مهلة السماح', () {
     test('بتتحسب من يوم اكتمال الباقة', () {
       PricingHelper.groupSessionDays = {1: days(8)};

@@ -18,6 +18,7 @@ import 'package:active_class/models/group_model.dart';
 import 'package:active_class/models/student_model.dart';
 import 'package:active_class/services/database_service.dart';
 import 'package:active_class/utils/helpers.dart';
+import 'package:active_class/utils/pricing_helper.dart';
 import 'package:active_class/utils/hardware_scan_buffer.dart';
 import 'package:active_class/widgets/app_panel.dart';
 import 'package:active_class/widgets/hardware_reader_widgets.dart';
@@ -945,6 +946,8 @@ class _PaymentPanel extends StatelessWidget {
     if (controller.isPerSessionGroup) return 'بالحصة';
     if (student.isFullyExempt) return 'معفى';
     final debt = controller.scannedStudentDebt;
+    // باقة حصص لسه ما اتقفلتش: مفيش مستحق، بس ما يتقالش «مدفوع بالكامل» وهو ما دفعش.
+    if (controller.packageState == PackagePayState.running) return 'باقة جارية';
     if (debt <= 0.01) return 'مدفوع بالكامل';
     return controller.scannedStudentOverdue ? 'متأخر' : 'لم يدفع';
   }
@@ -960,6 +963,7 @@ class _PaymentPanel extends StatelessWidget {
         return t.positive;
       case 'معفى':
       case 'بالحصة':
+      case 'باقة جارية':
         return t.brand;
       case 'جارِ التحميل':
         return t.inkSoft;
@@ -981,6 +985,8 @@ class _PaymentPanel extends StatelessWidget {
         return Icons.volunteer_activism_rounded;
       case 'بالحصة':
         return Icons.flash_on_rounded;
+      case 'باقة جارية':
+        return Icons.inventory_2_rounded;
       case 'جارِ التحميل':
         return Icons.hourglass_top_rounded;
       default:
@@ -1010,7 +1016,11 @@ class _PaymentPanel extends StatelessWidget {
         final price = isSiblings
             ? (student.siblingsTotal ?? student.price)
             : student.price;
-        final unit = group?.isPerSession == true ? 'الحصة' : 'شهر';
+        final unit = group?.isPerSession == true
+            ? 'الحصة'
+            : group?.isPackage == true
+                ? 'باقة'
+                : 'شهر';
         final sub = student.isExempt && !isSiblings
             ? '${group?.name ?? "—"}  •  معفى ${student.exemptPercent.toInt()}% — ${FormatHelper.formatCurrency(student.effectivePrice)} / $unit'
             : '${group?.name ?? "—"}  •  ${FormatHelper.formatCurrency(price)} / $unit';
@@ -1131,20 +1141,29 @@ class _PaymentPanel extends StatelessWidget {
       }
       final debt = controller.scannedStudentDebt;
       final paidUp = debt <= 0.01;
+      final pkg = controller.packageInfo;
+      final pkgState = controller.packageState;
+      final pkgRunning = pkgState == PackagePayState.running && pkg != null;
       final sessions =
           controller.isPerSessionGroup ? controller.scannedStudentDebtSessions : 0;
-      final ink = paidUp ? t.positive : t.caution;
+      final ink = pkgRunning ? t.brand : (paidUp ? t.positive : t.caution);
       return Container(
         margin: const EdgeInsets.only(top: AppSpace.sm),
         padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.md, vertical: AppSpace.sm),
         decoration: BoxDecoration(
-          color: paidUp ? t.positiveSoft : t.cautionSoft,
+          color: pkgRunning
+              ? t.brand.withValues(alpha: 0.10)
+              : (paidUp ? t.positiveSoft : t.cautionSoft),
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(children: [
-          Icon(paidUp ? Icons.check_circle_rounded : Icons.info_rounded,
-              size: 18, color: ink),
+          Icon(
+              pkgRunning
+                  ? Icons.inventory_2_rounded
+                  : (paidUp ? Icons.check_circle_rounded : Icons.info_rounded),
+              size: 18,
+              color: ink),
           const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Column(
@@ -1152,7 +1171,11 @@ class _PaymentPanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  paidUp
+                  pkgRunning
+                      ? 'الباقة الجارية: ${pkg.inCurrent} من ${pkg.size} حصة — لسه ما اتقفلتش، فمفيش مستحق دلوقتي'
+                      : (paidUp && pkgState == PackagePayState.paidUp && pkg != null)
+                      ? 'مدفوع بالكامل — الباقة الجارية: ${pkg.inCurrent} من ${pkg.size} حصة'
+                      : paidUp
                       ? 'الطالب مفيهوش أي مديونية حاليًا'
                       : 'متبقي عليه: ${FormatHelper.formatCurrency(debt)}'
                           '${sessions >= 1 ? '  (= $sessions حصة)' : ''}',
@@ -1573,6 +1596,28 @@ class _PaymentPanel extends StatelessWidget {
                         applied: applied,
                         onApply: controller.applyPackageShortfall,
                         onUndo: controller.undoPackageShortfall,
+                      ),
+                    );
+                  }),
+                  // باقة جارية لسه ما اتقفلتش: ادفعها مقدّمًا بسعرها لو عايز.
+                  Obx(() {
+                    final info = controller.packageInfo;
+                    if (info == null ||
+                        info.price <= 0 ||
+                        controller.isPreparingPayment.value ||
+                        controller.scannedStudentDebt > 0.01 ||
+                        controller.packageShortfallHint != null ||
+                        controller.overrideAmount.value != null) {
+                      return const SizedBox.shrink();
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpace.lg),
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('pay-package-advance'),
+                        onPressed: controller.payPackageInAdvance,
+                        icon: const Icon(Icons.payments_rounded, size: 18),
+                        label: Text(
+                            'ادفع الباقة مقدّمًا (${FormatHelper.formatCurrency(info.price)})'),
                       ),
                     );
                   }),

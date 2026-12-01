@@ -621,6 +621,8 @@ class ParentPortalService {
             'inCurrent': p.inCurrent,
             'size': p.size,
             'completed': p.completed,
+            // باقات اتقفلت وبتتحسب على الطالب ده (0 = ولا باقة اتقفلت لسه).
+            'closed': PricingHelper.packagesClosedFor(student, group),
           };
         }(),
       'price': student.price,

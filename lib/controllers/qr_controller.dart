@@ -66,6 +66,48 @@ class QRController extends GetxController {
     );
   }
 
+  /// المجموعة الممسوحة باقة حصص جاهزة (ليها تاريخ بداية)؟
+  bool get isPackageGroup =>
+      _scannedGroup.value?.isPackage == true &&
+      _scannedGroup.value?.packageStartDate != null;
+
+  /// تقدّم الباقة الجارية وسعرها للطالب الممسوح (null لو مش مجموعة باقة).
+  ({int inCurrent, int size, double price})? get packageInfo {
+    final g = _scannedGroup.value;
+    final s = scannedStudent.value;
+    if (g == null || s == null || !isPackageGroup) return null;
+    final p = PricingHelper.packageProgress(g);
+    return (
+      inCurrent: p.inCurrent,
+      size: p.size,
+      price: PricingHelper.packagePrice(s, _allStudents),
+    );
+  }
+
+  /// باقة جارية (ولا باقة اتقفلت) أو مدفوع بالكامل (باقات اتقفلت واتدفعت)، أو null.
+  PackagePayState? get packageState {
+    final s = scannedStudent.value;
+    if (s == null) return null;
+    return PricingHelper.packagePayState(
+      student: s,
+      group: _scannedGroup.value,
+      debt: scannedStudentDebt,
+    );
+  }
+
+  /// دفع الباقة الجارية مقدّمًا بسعرها (لسه ما اتقفلتش فمفيش مستحق).
+  void payPackageInAdvance() {
+    final info = packageInfo;
+    if (info == null || info.price <= 0) return;
+    if (selectedMonths.isEmpty) {
+      final now = DateTime.now();
+      selectedMonths.add(upcomingMonths.isNotEmpty
+          ? upcomingMonths.first
+          : DateTime(now.year, now.month));
+    }
+    setOverride(amount: info.price, note: 'دفع باقة مقدّمًا');
+  }
+
   /// بيعتمد السعر المقترح: المبلغ يبقى السعر المخفّض، والفرق يتسقط مع الدفعة.
   void applyPackageShortfall() {
     final hint = packageShortfallHint;
@@ -570,6 +612,13 @@ class QRController extends GetxController {
 
       final base = _computeBaseAmount(student);
       final amount = custom ?? base;
+      // دفعة بصفر ما لهاش معنى (كانت بتتسجّل بصمت وتظهر «تم الدفع ✅»): لو مفيش مستحق على
+      // الشهور المختارة نوضّح ونمنع، والمدرّس يختار «تعديل» لو عايز يدفع مبلغ مقدّم.
+      if (amount <= 0.01) {
+        ToastHelper.error(
+            'مفيش مبلغ مستحق على الشهور المختارة. اضغط «تعديل» لو عايز تدفع مبلغ مقدّمًا.');
+        return false;
+      }
       final extra = [
         if (custom != null) 'custom=1',
         if (customNote.isNotEmpty) 'note=$customNote',

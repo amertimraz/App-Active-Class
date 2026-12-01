@@ -104,6 +104,34 @@ class PricingHelper {
     return before ~/ group.effectivePackageSessions;
   }
 
+  /// حالة طالب مجموعة باقة حصص مالوش مديونية (بعد مراجعة الدفع):
+  /// [PackagePayState.running] = ولا باقة اتقفلت عليه لسه (مفيش مستحق من الأساس)،
+  /// [PackagePayState.paidUp] = اتقفلت عليه باقة أو أكتر وكلها اتدفعت.
+  /// null لو مش مجموعة باقة، أو معفى بالكامل، أو عليه مبلغ ([debt] > 0).
+  static PackagePayState? packagePayState({
+    required Student student,
+    required Group? group,
+    required double debt,
+  }) {
+    if (!_packageActive(group) || student.isFullyExempt || debt > 0.01) {
+      return null;
+    }
+    return chargeablePackageDates(student, group!).isNotEmpty
+        ? PackagePayState.paidUp
+        : PackagePayState.running;
+  }
+
+  /// عدد الباقات اللي اتقفلت وبتتحسب على [student] (0 لو مش مجموعة باقة).
+  static int packagesClosedFor(Student student, Group? group) =>
+      _packageActive(group) ? chargeablePackageDates(student, group!).length : 0;
+
+  /// سعر باقة الحصص على [student] (بعد الإعفاء، وبسعر الإخوة لو ينطبق).
+  static double packagePrice(Student student, List<Student>? siblingGroupMembers) =>
+      student.isFullyExempt
+          ? 0
+          : _flatBase(student, clock(), siblingGroupMembers) *
+              (1 - student.exemptPercent / 100);
+
   /// spec 060 — طالب دخل في نص باقة: كام حصة من أول باقة ليه فاتته قبل انضمامه، وسعر مقترح
   /// بنسبة الحصص اللي هيحضرها (مقرّب لأقرب 5). بيرجّع null لو مفيش نقص، أو اتخفّض قبل كده
   /// ([kPackageProrateNote])، أو الطالب دفع أول باقته بالفعل.
@@ -679,3 +707,6 @@ class PackageShortfall {
     return missed <= 10 ? 'بـ$missed حصص' : 'بـ$missed حصة';
   }
 }
+
+/// حالة دفع طالب في مجموعة باقة حصص مالوش مديونية.
+enum PackagePayState { running, paidUp }
