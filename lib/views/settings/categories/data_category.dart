@@ -138,6 +138,28 @@ class _DataCategoryPage extends StatelessWidget {
             ),
           );
         }),
+        // spec 060 — طلاب اتنقلوا قبل ما التطبيق يسجّل تاريخ النقل.
+        Obx(() {
+          final team = TeamModeService();
+          if (team.isEnabled.value && !team.isOwner.value) {
+            return const SizedBox.shrink();
+          }
+          return Padding(
+            padding: const EdgeInsets.only(top: AppSpace.sm),
+            child: _settingsCard(
+              t,
+              _buildNavTile(
+                context,
+                isDark,
+                icon: Icons.swap_horiz_rounded,
+                iconColor: const Color(0xFF6366F1),
+                title: 'الطلاب المنقولين',
+                subtitle: 'اقتراح تاريخ نقل لطلاب اتنقلوا بين المجموعات',
+                onTap: () => Get.to(() => const TransferSuggestionsPage()),
+              ),
+            ),
+          );
+        }),
         gap,
         // ── منطقة الخطر: خلفية حمراء فاتحة وحد أحمر ──
         _plainSectionBlock(
