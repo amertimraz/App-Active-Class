@@ -672,6 +672,24 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             ),
           ],
 
+          // spec 060 — تقدّم الباقة الجارية لمجموعة باقة حصص.
+          if (g.isPackage && g.packageStartDate != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Builder(builder: (_) {
+              final p = PricingHelper.packageProgress(g);
+              return Row(children: [
+                Icon(Icons.inventory_2_rounded, size: 16, color: t.chalk),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'الباقة الجارية: ${p.inCurrent} من ${p.size} حصة · اتقفلت ${p.completed} باقة',
+                    style: AppType.caption.copyWith(color: t.boardInkSoft),
+                  ),
+                ),
+              ]);
+            }),
+          ],
+
           const SizedBox(height: AppSpace.md),
 
           // IntrinsicHeight + stretch — عشان الخانات تتساوى في الطول حتى لو
@@ -699,7 +717,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                             _gdShowFeesBreakdownDialog(context, students, g)),
                 const SizedBox(width: 8),
                 HeaderStat(
-                    label: 'اشتراك',
+                    label: g.isPackage ? 'سعر الباقة' : 'اشتراك',
                     value: !_canSeeFinancials
                         ? '🔒'
                         : (g.price != null

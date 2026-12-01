@@ -333,6 +333,8 @@ class DatabaseService {
         $COL_GROUP_WHATSAPP_LINK TEXT,
         $COL_GROUP_CENTER TEXT,
         $COL_GROUP_BILLING_DAY INTEGER,
+        $COL_GROUP_PACKAGE_SESSIONS INTEGER,
+        $COL_GROUP_PACKAGE_START TEXT,
         $COL_SYNC_UPDATED_AT TEXT,
         $COL_SYNC_REMOTE_ID TEXT
       )
@@ -964,6 +966,18 @@ class DatabaseService {
       } catch (_) {}
     }
 
+    if (oldVersion < 47) {
+      // spec 060 — باقة الحصص: عدد حصص الباقة وتاريخ البداية (null لباقي الأنواع).
+      try {
+        await db.execute(
+            'ALTER TABLE $TABLE_GROUPS ADD COLUMN $COL_GROUP_PACKAGE_SESSIONS INTEGER');
+      } catch (_) {}
+      try {
+        await db.execute(
+            'ALTER TABLE $TABLE_GROUPS ADD COLUMN $COL_GROUP_PACKAGE_START TEXT');
+      } catch (_) {}
+    }
+
     if (oldVersion < 46) {
       // spec 059 — يوم نزول المديونية لكل مجموعة (null = زي الإعدادات العامة).
       try {
@@ -1531,9 +1545,55 @@ class DatabaseService {
     }
   }
 
+  /// spec 060 — يحدّث أيام حصص كل مجموعة اللي PricingHelper بيعدّ منها باقات الحصص:
+  /// كل يوم فيه حضور (حاضر/متأخر) لأي طالب في المجموعة، من غير اليوم الملغي
+  /// (session_overrides نوع cancelled). حصص التعويض/الإضافية بتتعد لأن حضورها
+  /// بيتسجّل عادي. بيتنده مع تحميل الطلاب (نفس نمط refreshArchivePeriods).
+  Future<void> refreshGroupSessionDays() async {
+    try {
+      final db = await database;
+      final rows = await db.rawQuery('''
+        SELECT s.$COL_STUDENT_GROUP_ID AS gid, substr(a.$COL_ATTENDANCE_DATE, 1, 10) AS day
+        FROM $TABLE_ATTENDANCE a
+        JOIN $TABLE_STUDENTS s ON s.$COL_STUDENT_ID = a.$COL_ATTENDANCE_STUDENT_ID
+        WHERE s.$COL_STUDENT_GROUP_ID IS NOT NULL
+          AND a.$COL_ATTENDANCE_STATUS IN (?, ?)
+          AND (a.$COL_ATTENDANCE_NOTES IS NULL OR a.$COL_ATTENDANCE_NOTES NOT LIKE 'guest=%')
+        GROUP BY s.$COL_STUDENT_GROUP_ID, substr(a.$COL_ATTENDANCE_DATE, 1, 10)
+      ''', [ATTENDANCE_PRESENT, ATTENDANCE_LATE]);
+      final cancelled = <String>{};
+      final overrides = await db.query(
+        TABLE_SESSION_OVERRIDES,
+        columns: [COL_SO_GROUP_ID, COL_SO_DATE],
+        where: '$COL_SO_TYPE = ?',
+        whereArgs: ['cancelled'],
+      );
+      for (final o in overrides) {
+        cancelled.add('${o[COL_SO_GROUP_ID]}|${o[COL_SO_DATE]}');
+      }
+      final map = <int, List<DateTime>>{};
+      for (final r in rows) {
+        final gid = (r['gid'] as num?)?.toInt();
+        final day = r['day'] as String?;
+        if (gid == null || day == null) continue;
+        if (cancelled.contains('$gid|$day')) continue;
+        final d = DateTime.tryParse(day);
+        if (d == null) continue;
+        (map[gid] ??= []).add(DateTime(d.year, d.month, d.day));
+      }
+      for (final list in map.values) {
+        list.sort();
+      }
+      PricingHelper.groupSessionDays = map;
+    } catch (e) {
+      debugPrint('refreshGroupSessionDays failed: $e');
+    }
+  }
+
   Future<List<Student>> getAllStudents() async {
     final db = await database;
     await refreshArchivePeriods();
+    await refreshGroupSessionDays();
     final result = await db.query(TABLE_STUDENTS);
     return result.map((map) => Student.fromMap(map)).toList();
   }
@@ -2048,6 +2108,8 @@ class DatabaseService {
 
   Future<List<Attendance>> getAllAttendance() async {
     final db = await database;
+    // spec 060 — حصص المجموعة بتتحسب من نفس الحضور، فنحدّثها مع كل تحميل له.
+    await refreshGroupSessionDays();
     final result = await db.query(
       TABLE_ATTENDANCE,
       orderBy: '$COL_ATTENDANCE_DATE DESC',

@@ -14,6 +14,7 @@ import 'package:active_class/services/team_mode_service.dart';
 import 'package:active_class/utils/helpers.dart';
 import 'package:active_class/utils/billing_day.dart';
 import 'package:active_class/utils/pricing_helper.dart';
+import 'package:active_class/widgets/chalk_dialog.dart';
 import 'package:active_class/widgets/custom_widgets.dart';
 import 'package:active_class/views/groups/group_form/group_schedule_conflict.dart';
 import 'package:active_class/views/groups/group_form/group_schedule_editor.dart';
@@ -53,6 +54,10 @@ class GroupFormSheetState extends State<GroupFormSheet> {
   final List<String> _newCenters = [];
   // spec 059 — يوم نزول المديونية الخاص بالمجموعة (null = زي الإعدادات العامة).
   int? _billingDay;
+  // spec 060 — باقة الحصص: عدد حصص الباقة وتاريخ بدايتها (للمدرس بس).
+  late final TextEditingController _pkgSessionsCtrl;
+  DateTime? _pkgStart;
+  String? _pkgError;
 
   late String _selectedIcon;
   late int _selectedColor;
@@ -108,6 +113,12 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     _center = GroupController.normalizeCenter(g?.center ?? widget.initialCenter);
     _pricingType = g?.pricingType ?? GroupPricingType.monthly;
     _billingDay = g?.billingDay;
+    _pkgSessionsCtrl = TextEditingController(
+        text: '${g?.packageSessions ?? kDefaultPackageSessions}');
+    _pkgStart = g?.packageStartDate;
+    _pkgSessionsCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
 
     // اختيار أيقونة ولون افتراضيين
     if (g?.icon != null && _iconOptions.containsKey(g!.icon)) {
@@ -140,6 +151,7 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     _priceCtrl.dispose();
     _scheduleCtrl.dispose();
     _waLinkCtrl.dispose();
+    _pkgSessionsCtrl.dispose();
     super.dispose();
   }
 
@@ -191,6 +203,133 @@ class GroupFormSheetState extends State<GroupFormSheet> {
         onPressed: _addNewCenter,
       ),
     ]);
+  }
+
+  // ── باقة الحصص (spec 060) ─────────────────────────────────────────────
+  static DateTime _today() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  /// تغيير نوع التسعير. باقة الحصص للمدرس بس (تغييرها بيعيد حساب مديونية الطلاب).
+  void _setPricing(String type) {
+    final assistant = TeamModeService().isAssistant;
+    final touchesPackage =
+        type == GroupPricingType.package || widget.group?.isPackage == true;
+    if (assistant && touchesPackage && type != _pricingType) {
+      ToastHelper.info('ضبط باقة الحصص بيتم من المدرس بس.');
+      return;
+    }
+    setState(() {
+      _pricingType = type;
+      if (type == GroupPricingType.package) _pkgStart ??= _today();
+    });
+  }
+
+  Future<void> _pickPackageStart() async {
+    final now = _today();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _pkgStart ?? now,
+      firstDate: DateTime(2020),
+      lastDate: now.add(const Duration(days: 90)),
+      helpText: 'تاريخ بداية الباقة',
+    );
+    if (picked != null && mounted) {
+      setState(() => _pkgStart = DateTime(picked.year, picked.month, picked.day));
+    }
+  }
+
+  Widget _buildPackageSection() {
+    final t = context.tokens;
+    final assistant = TeamModeService().isAssistant;
+    final g = widget.group;
+    final sessions = int.tryParse(_pkgSessionsCtrl.text.trim());
+    final converting = g != null && !g.isPackage;
+    final start = _pkgStart;
+    final midMonth = start != null && start.day != 1;
+    final progress = (g != null && g.isPackage && g.id != null)
+        ? PricingHelper.packageProgress(g)
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: t.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'المديونية بتنزل بعد كل ${sessions ?? kDefaultPackageSessions} حصة للمجموعة (بغض النظر عن حضور الطالب)، '
+            'ومالهاش علاقة بيوم نزول المديونية.',
+            style: AppType.caption.copyWith(color: t.inkSoft),
+          ),
+          const SizedBox(height: 10),
+          Opacity(
+            opacity: assistant ? 0.5 : 1,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: CustomTextField(
+                    dense: true,
+                    controller: _pkgSessionsCtrl,
+                    label: 'عدد حصص الباقة *',
+                    hint: '8',
+                    keyboardType: TextInputType.number,
+                    enabled: !assistant,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: 'تاريخ بداية الباقة',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: assistant
+                          ? () => ToastHelper.info('ضبط باقة الحصص بيتم من المدرس بس.')
+                          : _pickPackageStart,
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'تاريخ بداية الباقة *',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                        child: Text(
+                          start == null ? 'اختار تاريخ' : FormatHelper.formatDate(start),
+                          style: AppType.body,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_pkgError != null) ErrorText(_pkgError!),
+          const SizedBox(height: 8),
+          if (progress != null)
+            Text(
+              'الباقة الجارية: ${progress.inCurrent} من ${progress.size} حصة · باقات اتقفلت: ${progress.completed}',
+              style: AppType.caption.copyWith(color: t.ink, fontWeight: FontWeight.w700),
+            ),
+          if (converting)
+            Text(
+              'الشهور قبل شهر تاريخ البداية بتتحسب بالنظام الشهري زي ما هي، والعدّ بالحصص بيبدأ من التاريخ ده.',
+              style: AppType.caption.copyWith(color: t.inkSoft),
+            ),
+          if (midMonth)
+            Text(
+              'تنبيه: تاريخ البداية في نص الشهر. الحصص اللي قبله في نفس الشهر ما بتتحسبش في الباقات ولا في الحساب الشهري، فيفضّل أول يوم في الشهر أو أول حصة في دورة جديدة.',
+              style: AppType.caption.copyWith(color: t.caution),
+            ),
+        ],
+      ),
+    );
   }
 
   // ── يوم نزول المديونية للمجموعة (spec 059) ─────────────────────────
@@ -429,12 +568,46 @@ class GroupFormSheetState extends State<GroupFormSheet> {
     _waLinkError = rawLink.isNotEmpty && waLink == null
         ? 'الرابط مش صحيح — لازم يبدأ بـ chat.whatsapp.com'
         : null;
+    // باقة الحصص: عدد 1..60 وتاريخ بداية.
+    if (_pricingType == GroupPricingType.package &&
+        !TeamModeService().isAssistant) {
+      final n = int.tryParse(_pkgSessionsCtrl.text.trim());
+      _pkgError = (n == null || n < 1 || n > 60)
+          ? 'عدد حصص الباقة من 1 لـ60'
+          : _pkgStart == null
+              ? 'اختار تاريخ بداية الباقة'
+              : null;
+    } else {
+      _pkgError = null;
+    }
     setState(() {});
     if (_nameError != null ||
         _codeError != null ||
         _priceError != null ||
         _scheduleError != null ||
-        _waLinkError != null) return;
+        _waLinkError != null ||
+        _pkgError != null) return;
+
+    // تحويل مجموعة موجودة لباقة حصص بيغيّر طريقة حساب مديونية طلابها: نأكّد قبل الحفظ.
+    final g0 = widget.group;
+    if (g0 != null &&
+        !g0.isPackage &&
+        _pricingType == GroupPricingType.package &&
+        !TeamModeService().isAssistant) {
+      final ok = await showChalkConfirm(
+        context,
+        icon: Icons.inventory_2_rounded,
+        tone: ChalkTone.caution,
+        title: 'تحويل المجموعة لباقة حصص؟',
+        message:
+            'المديونية من ${FormatHelper.formatDate(_pkgStart)} هتتحسب بالباقات (كل ${_pkgSessionsCtrl.text.trim()} حصة للمجموعة).\n\n'
+            '• الشهور قبل شهر التاريخ ده بتفضل بالنظام الشهري ومديونية الطلاب القديمة ما بتتغيّرش.\n'
+            '• تغيير العدد أو التاريخ بعدين بيعيد حساب المديونية للكل.',
+        confirmLabel: 'حوّل',
+        confirmIcon: Icons.check_rounded,
+      );
+      if (!ok || !mounted) return;
+    }
 
     final price = double.parse(priceText);
     setState(() => _saving = true);
@@ -457,6 +630,17 @@ class GroupFormSheetState extends State<GroupFormSheet> {
                 !TeamModeService().isAssistant
             ? _billingDay
             : widget.group?.billingDay,
+        // spec 060 — إعدادات الباقة للمدرس بس؛ المساعد بيفضل على اللي المدرس ضبطه.
+        packageSessions: TeamModeService().isAssistant
+            ? widget.group?.packageSessions
+            : _pricingType == GroupPricingType.package
+                ? int.tryParse(_pkgSessionsCtrl.text.trim())
+                : null,
+        packageStartDate: TeamModeService().isAssistant
+            ? widget.group?.packageStartDate
+            : _pricingType == GroupPricingType.package
+                ? _pkgStart
+                : null,
       ));
       if (!mounted) return;
       if (success) {
@@ -660,7 +844,9 @@ class GroupFormSheetState extends State<GroupFormSheet> {
                               controller: _priceCtrl,
                               label: _pricingType == GroupPricingType.perSession
                                   ? 'سعر الحصة *'
-                                  : 'سعر الاشتراك *',
+                                  : _pricingType == GroupPricingType.package
+                                      ? 'سعر الباقة *'
+                                      : 'سعر الاشتراك *',
                               keyboardType: TextInputType.number,
                             ),
                             if (_priceError != null) ErrorText(_priceError!),
@@ -671,7 +857,7 @@ class GroupFormSheetState extends State<GroupFormSheet> {
                   )),
                   const SizedBox(height: 12),
 
-                  // نوع التسعير — شهري أو بالحصة
+                  // نوع التسعير — شهري أو بالحصة أو باقة حصص
                   const FormLabel('نوع التسعير'),
                   const SizedBox(height: 6),
                   TourTarget(id: 'group.pricing', child: Row(children: [
@@ -679,8 +865,7 @@ class GroupFormSheetState extends State<GroupFormSheet> {
                       child: PricingTypeChip(
                         label: 'شهري',
                         selected: _pricingType == GroupPricingType.monthly,
-                        onTap: () => setState(
-                            () => _pricingType = GroupPricingType.monthly),
+                        onTap: () => _setPricing(GroupPricingType.monthly),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -688,11 +873,22 @@ class GroupFormSheetState extends State<GroupFormSheet> {
                       child: PricingTypeChip(
                         label: 'بالحصة',
                         selected: _pricingType == GroupPricingType.perSession,
-                        onTap: () => setState(
-                            () => _pricingType = GroupPricingType.perSession),
+                        onTap: () => _setPricing(GroupPricingType.perSession),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: PricingTypeChip(
+                        label: 'باقة حصص',
+                        selected: _pricingType == GroupPricingType.package,
+                        onTap: () => _setPricing(GroupPricingType.package),
                       ),
                     ),
                   ])),
+                  if (_pricingType == GroupPricingType.package) ...[
+                    const SizedBox(height: 12),
+                    _buildPackageSection(),
+                  ],
                   const SizedBox(height: 18),
 
                   // يوم نزول المديونية — للمجموعات الشهرية بس (بالحصة المديونية

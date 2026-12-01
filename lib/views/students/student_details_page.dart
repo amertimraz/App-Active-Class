@@ -2121,11 +2121,48 @@ class _PaymentsTab extends StatelessWidget {
     );
   }
 
+  /// spec 060 — بطاقة تقدّم باقة الحصص: الباقة الجارية وعدد الباقات المحسوبة على الطالب.
+  Widget _packageProgressCard(BuildContext context) {
+    final t = context.tokens;
+    final g = group!;
+    final p = PricingHelper.packageProgress(g);
+    final charged = PricingHelper.chargeablePackageDates(student, g).length;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.line),
+      ),
+      child: Row(children: [
+        Icon(Icons.inventory_2_rounded, color: t.inkSoft, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('الباقة الجارية', style: AppType.caption.copyWith(color: t.inkSoft)),
+              Text('${p.inCurrent} من ${p.size} حصة',
+                  style: AppType.label.copyWith(color: t.ink)),
+            ],
+          ),
+        ),
+        Text('باقات اتقفلت عليه: $charged',
+            style: AppType.caption.copyWith(color: t.inkSoft)),
+      ]),
+    );
+  }
+
   Widget _buildList(BuildContext context, bool isDark, List<String> months,
       Map<String, List<Payment>> byMonth) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        // spec 060 — تقدّم باقة الحصص لمجموعة باقة.
+        if (group != null && group!.isPackage && group!.packageStartDate != null) ...[
+          _packageProgressCard(context),
+          const SizedBox(height: 12),
+        ],
         // مديونية متراكمة — بتظهر بس لو فيه فعلاً مبلغ متأخر (مجموع
         // "المستحق - المدفوع" لكل شهر من انضمام الطالب لحد دلوقتي)
         if (accumulatedDebt > 0) ...[

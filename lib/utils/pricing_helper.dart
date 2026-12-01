@@ -29,7 +29,9 @@ class PricingHelper {
   /// نزول الشهر السابق (راجع lib/utils/billing_day.dart).
   static int billingDayFor(Group? group) => effectiveBillingDayFor(
         groupBillingDay: group?.billingDay,
-        isPerSession: group?.isPerSession ?? false,
+        // spec 060 — باقة الحصص زي بالحصة: النزول بعدد الحصص مش بتاريخ.
+        isPerSession:
+            (group?.isPerSession ?? false) || (group?.isPackage ?? false),
         globalBillingDay: billingDay,
       );
 
@@ -53,6 +55,106 @@ class PricingHelper {
           billingDay: day,
         );
       };
+
+  // ── باقة الحصص (spec 060) ───────────────────────────────────────────
+  // groupId → أيام حصص المجموعة (تاريخ بلا وقت، مرتبة تصاعديًا): كل يوم فيه حضور
+  // (حاضر/متأخر) لأي طالب في المجموعة، من غير اليوم الملغي. بتتحدّث من
+  // DatabaseService.refreshGroupSessionDays (نفس نمط archivePeriods) — محتاجين
+  // كل طلاب المجموعة، ومش كل المستدعين بيبعتوا حضور المجموعة كله.
+  static Map<int, List<DateTime>> groupSessionDays = {};
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  /// أيام حصص مجموعة الباقة من تاريخ البداية (مرتبة). فاضية لو مفيش تاريخ بداية.
+  static List<DateTime> packageSessionDays(Group group) {
+    final start = group.packageStartDate;
+    final id = group.id;
+    if (start == null || id == null) return const [];
+    final from = _day(start);
+    return (groupSessionDays[id] ?? const <DateTime>[])
+        .where((d) => !d.isBefore(from))
+        .toList();
+  }
+
+  /// تواريخ اكتمال باقات المجموعة (الحصة N، 2N، ...).
+  static List<DateTime> packageCompletionDates(Group group) {
+    final days = packageSessionDays(group);
+    final n = group.effectivePackageSessions;
+    return [for (var i = n; i <= days.length; i += n) days[i - 1]];
+  }
+
+  /// تقدّم الباقة الجارية لمجموعة: [inCurrent] حصص من [size]، و[completed] باقات اتقفلت.
+  static ({int completed, int inCurrent, int size}) packageProgress(
+      Group group) {
+    final n = group.effectivePackageSessions;
+    final k = packageSessionDays(group).length;
+    return (completed: k ~/ n, inCurrent: k % n, size: n);
+  }
+
+  /// الباقة الأولى (من 0) اللي بتتحسب على [student]: اللي كان فيها وقت انضمامه لو
+  /// انضم في النص الأول منها، وإلا اللي بعدها. من قبل تاريخ البداية = من الأولى.
+  static int _firstChargeablePackage(
+      Student student, Group group, List<DateTime> days) {
+    final since = student.attendanceStart ?? student.createdAt;
+    if (since == null) return 0;
+    final joined = _day(since);
+    final before = days.where((d) => d.isBefore(joined)).length;
+    final n = group.effectivePackageSessions;
+    final pos = (before % n) + 1; // ترتيب أول حصة بعد انضمامه جوه الباقة
+    return pos <= n ~/ 2 ? before ~/ n : before ~/ n + 1;
+  }
+
+  /// تواريخ اكتمال الباقات اللي بتتحسب على [student] (من أول باقة تخصه).
+  static List<DateTime> chargeablePackageDates(Student student, Group group) {
+    final days = packageSessionDays(group);
+    final first = _firstChargeablePackage(student, group, days);
+    final all = packageCompletionDates(group);
+    return first >= all.length ? const [] : all.sublist(first);
+  }
+
+  /// الباقات اللي اتقفلت جوه شهر [month] وبتتحسب على الطالب.
+  static int packagesChargedInMonth({
+    required Student student,
+    required Group group,
+    required DateTime month,
+  }) =>
+      chargeablePackageDates(student, group)
+          .where((c) => c.year == month.year && c.month == month.month)
+          .length;
+
+  /// مجموعة باقة جاهزة للحساب (فيها تاريخ بداية)؟ غير كده بتتحسب شهري.
+  static bool _packageActive(Group? g) =>
+      g != null && g.isPackage && g.packageStartDate != null;
+
+  /// الشهر ده بعد/على شهر تاريخ بداية الباقة؟ (قبله بتتحسب بالنظام الشهري القديم).
+  static bool _inPackageEra(Group g, DateTime month) {
+    final s = g.packageStartDate!;
+    return !DateTime(month.year, month.month, 1)
+        .isBefore(DateTime(s.year, s.month, 1));
+  }
+
+  /// آخر شهر يتحسب بالنظام الشهري القديم لمجموعة باقة (الشهر قبل شهر البداية).
+  static DateTime _lastOldEraMonth(Group g) {
+    final s = g.packageStartDate!;
+    return DateTime(s.year, s.month - 1, 1);
+  }
+
+  /// مجموع الباقات اللي اتقفلت لحد [asOf] (شاملًا) × سعر الباقة (مع الإعفاء).
+  static double _packageDueAsOf({
+    required Student student,
+    required Group group,
+    required DateTime asOf,
+    List<Student>? siblingGroupMembers,
+  }) {
+    final cutoff = _day(asOf);
+    var total = 0.0;
+    for (final c in chargeablePackageDates(student, group)) {
+      if (c.isAfter(cutoff)) continue;
+      total += _flatBase(student, c, siblingGroupMembers) *
+          (1 - student.exemptPercent / 100);
+    }
+    return total;
+  }
 
   // فترات أرشفة الطلاب (studentId → فترات) من سجل أحداث الأرشفة. بتتحدّث
   // من DatabaseService (عند قراءة الطلاب وعند الأرشفة/الاستعادة).
@@ -169,7 +271,9 @@ class PricingHelper {
     final total = member.siblingsTotal;
     double sum = 0;
     for (final m in months) {
-      if (total != null && memberCount >= 2 && _siblingPriceApplies(member, m)) {
+      if (total != null &&
+          memberCount >= 2 &&
+          _siblingPriceApplies(member, m)) {
         sum += total / memberCount;
       } else {
         sum += member.effectivePrice;
@@ -191,12 +295,51 @@ class PricingHelper {
   }) {
     if (student.isFullyExempt) return 0;
 
+    // spec 060 — شهور باقة الحصص: الباقات اللي اتقفلت جوه الشهر ده × سعر الباقة
+    // (من غير نسبي ولا مقدّم/مؤخّر). قبل شهر البداية بنفس الحساب الشهري القديم.
+    if (_packageActive(group) && _inPackageEra(group!, month)) {
+      final charged =
+          packagesChargedInMonth(student: student, group: group, month: month);
+      if (charged == 0) return 0;
+      return charged *
+          _flatBase(student, month, siblingGroupMembers) *
+          (1 - student.exemptPercent / 100);
+    }
+
     double base;
     if (group != null && group.isPerSession) {
       final attended = sessionsAttended(
           student: student, month: month, allAttendance: allAttendance);
       base = student.price * attended;
-    } else if (student.siblingGroupId != null &&
+    } else {
+      base = _flatBase(student, month, siblingGroupMembers);
+    }
+
+    // حساب نسبي للشهر الأول (spec 012): شهر انضمام الطالب بس يتحسب
+    // بنسبة الأيام المشمولة ÷ 30 (بحد أقصى شهر كامل)، مقرّبًا لأقرب 5 ج.
+    // للمجموعات الشهرية فقط — بالحصة بتُحسب بعدد الحصص المحضورة (FR-012).
+    final isPerSession = group != null && group.isPerSession;
+    if (prorateFirstMonth && !isPerSession) {
+      final start = student.attendanceStart ?? student.createdAt;
+      if (start != null &&
+          start.year == month.year &&
+          start.month == month.month) {
+        final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+        final daysCovered = daysInMonth - start.day + 1;
+        final ratio = (daysCovered / 30).clamp(0.0, 1.0);
+        base = _roundTo5(base * ratio);
+      }
+    }
+
+    return base * (1 - student.exemptPercent / 100);
+  }
+
+  /// السعر الأساسي للطالب في شهر [month] قبل الإعفاء والنسبي: سعر الإخوة المشترك
+  /// لو ينطبق، وإلا سعره. (استخراج من [monthlyDue] — نفس السلوك بالظبط.)
+  static double _flatBase(
+      Student student, DateTime month, List<Student>? siblingGroupMembers) {
+    double base;
+    if (student.siblingGroupId != null &&
         student.siblingsTotal != null &&
         _siblingPriceApplies(student, month)) {
       // عرض الإخوة (2-3): المستحق الشهري الفعلي على كل طالب = الإجمالي
@@ -218,24 +361,7 @@ class PricingHelper {
     } else {
       base = student.price;
     }
-
-    // حساب نسبي للشهر الأول (spec 012): شهر انضمام الطالب بس يتحسب
-    // بنسبة الأيام المشمولة ÷ 30 (بحد أقصى شهر كامل)، مقرّبًا لأقرب 5 ج.
-    // للمجموعات الشهرية فقط — بالحصة بتُحسب بعدد الحصص المحضورة (FR-012).
-    final isPerSession = group != null && group.isPerSession;
-    if (prorateFirstMonth && !isPerSession) {
-      final start = student.attendanceStart ?? student.createdAt;
-      if (start != null &&
-          start.year == month.year &&
-          start.month == month.month) {
-        final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
-        final daysCovered = daysInMonth - start.day + 1;
-        final ratio = (daysCovered / 30).clamp(0.0, 1.0);
-        base = _roundTo5(base * ratio);
-      }
-    }
-
-    return base * (1 - student.exemptPercent / 100);
+    return base;
   }
 
   /// المديونية المتراكمة على طالب من شهر انضمامه لحد الشهر الحالي —
@@ -297,7 +423,7 @@ class PricingHelper {
     if (start == null) return 0;
     // في وضع "مؤخّر" الشهر الجاري مستثنى لحد ما يخلص (spec 012) —
     // للمجموعات الشهرية فقط؛ بالحصة بتتجاهل الإعداد (FR-012).
-    final lastMonth = (group != null && group.isPerSession)
+    final lastMonth = (group != null && (group.isPerSession || group.isPackage))
         ? DateTime(month.year, month.month, 1)
         : _effectiveLastMonth(month, group);
     var cursor = DateTime(start.year, start.month, 1);
@@ -375,6 +501,30 @@ class PricingHelper {
     required int graceDays,
     List<Student>? siblingGroupMembers,
   }) {
+    // spec 060 — باقة الحصص: مهلة السماح بتتحسب من يوم اكتمال الباقة (مش من أول
+    // الشهر). الباقة بتتحسب مديونية لما يعدّي عليها [graceDays] يوم (0 = فورًا).
+    if (_packageActive(group) && !student.isFullyExempt) {
+      final g = group!;
+      final asOf =
+          _day(clock()).subtract(Duration(days: graceDays < 0 ? 0 : graceDays));
+      final old = totalDueThrough(
+        student: student,
+        group: g,
+        allAttendance: allAttendance,
+        month: _lastOldEraMonth(g),
+        siblingGroupMembers: siblingGroupMembers,
+      );
+      final due = old +
+          _packageDueAsOf(
+            student: student,
+            group: g,
+            asOf: asOf,
+            siblingGroupMembers: siblingGroupMembers,
+          );
+      final paid = payments.fold<double>(0, (s, p) => s + p.amount);
+      final remaining = due - paid;
+      return remaining > 0 ? remaining : 0;
+    }
     return _remainingThrough(
       student: student,
       group: group,

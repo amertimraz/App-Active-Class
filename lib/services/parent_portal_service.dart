@@ -613,6 +613,16 @@ class ParentPortalService {
       'absent': absent,
       'totalPaid': totalPaid,
       'remaining': accumulatedDebt,
+      // spec 060 — تقدّم باقة الحصص لمجموعة باقة (بتتعرض في تاب المدفوعات).
+      if (group != null && group.isPackage && group.packageStartDate != null)
+        'package': () {
+          final p = PricingHelper.packageProgress(group);
+          return {
+            'inCurrent': p.inCurrent,
+            'size': p.size,
+            'completed': p.completed,
+          };
+        }(),
       'price': student.price,
       'exemptPercent': student.exemptPercent,
       'homeworkDone': homeworkDone,

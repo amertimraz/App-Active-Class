@@ -1,0 +1,193 @@
+// spec 060 — باقة الحصص: المديونية بتنزل بعدد حصص المجموعة (مش بالتقويم).
+import 'package:active_class/models/attendance_model.dart';
+import 'package:active_class/models/group_model.dart';
+import 'package:active_class/models/payment_model.dart';
+import 'package:active_class/models/student_model.dart';
+import 'package:active_class/utils/pricing_helper.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  // أيام حصص: [count] يوم بين 14 أغسطس 2026 وبعده (كل 3 أيام).
+  List<DateTime> days(int count, {DateTime? from}) {
+    final first = from ?? DateTime(2026, 8, 14);
+    return [for (var i = 0; i < count; i++) first.add(Duration(days: 3 * i))];
+  }
+
+  Group pkg({
+    int sessions = 8,
+    DateTime? start,
+    bool configured = true,
+    int? billingDay,
+  }) =>
+      Group(
+        id: 1,
+        name: 'باقة',
+        pricingType: GroupPricingType.package,
+        packageSessions: sessions,
+        packageStartDate: configured ? (start ?? DateTime(2026, 8, 14)) : null,
+        billingDay: billingDay,
+      );
+
+  Student student({
+    DateTime? since,
+    double price = 100,
+    double exempt = 0,
+  }) =>
+      Student(
+        id: 1,
+        name: 'ط',
+        code: 'c',
+        groupId: 1,
+        price: price,
+        exemptPercent: exempt,
+        attendanceStart: since ?? DateTime(2026, 8, 14),
+      );
+
+  double debt(Group g, Student s, {double paid = 0, int grace = 0}) =>
+      PricingHelper.graceAwareDebt(
+        student: s,
+        group: g,
+        allAttendance: const <Attendance>[],
+        payments: paid > 0
+            ? [Payment(studentId: 1, date: DateTime(2026, 11, 1), amount: paid)]
+            : const [],
+        graceDays: grace,
+      );
+
+  setUp(() {
+    PricingHelper.clock = () => DateTime(2026, 12, 1, 12);
+    PricingHelper.billingDay = 1;
+    PricingHelper.billingArrears = false;
+    PricingHelper.prorateFirstMonth = false;
+    PricingHelper.groupSessionDays = {};
+  });
+
+  tearDown(() {
+    PricingHelper.clock = DateTime.now;
+    PricingHelper.groupSessionDays = {};
+  });
+
+  group('الباقات المستحقة', () {
+    test('أقل من 8 حصص: صفر', () {
+      PricingHelper.groupSessionDays = {1: days(7)};
+      expect(debt(pkg(), student()), 0);
+    });
+
+    test('8 حصص بالظبط: باقة واحدة (100)', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      expect(debt(pkg(), student()), 100);
+    });
+
+    test('16 حصة: باقتين (200)', () {
+      PricingHelper.groupSessionDays = {1: days(16)};
+      expect(debt(pkg(), student()), 200);
+    });
+
+    test('مثال المدرس: 26 يوم حصة، مدفوع 200 ⟹ 3 باقات − 200 = 100', () {
+      PricingHelper.groupSessionDays = {1: days(26)};
+      final g = pkg();
+      expect(debt(g, student(), paid: 200), 100);
+      final p = PricingHelper.packageProgress(g);
+      expect(p.completed, 3);
+      expect(p.inCurrent, 2);
+      expect(p.size, 8);
+    });
+
+    test('مفيش حصص في شهر ⟹ مفيش مديونية جديدة', () {
+      PricingHelper.groupSessionDays = {1: days(16)};
+      PricingHelper.clock = () => DateTime(2027, 3, 1);
+      expect(debt(pkg(), student()), 200); // نفس الـ200، ماتزدش بالتقويم
+    });
+
+    test('رصيد مدفوع أكتر: المديونية صفر مش سالبة', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      expect(debt(pkg(), student(), paid: 500), 0);
+    });
+
+    test('إعفاء 50%: نص سعر الباقة', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      expect(debt(pkg(), student(exempt: 50)), 50);
+    });
+
+    test('عدد حصص مخصص (12)', () {
+      PricingHelper.groupSessionDays = {1: days(24)};
+      expect(debt(pkg(sessions: 12), student()), 200);
+    });
+  });
+
+  group('تاريخ البداية', () {
+    test('الحصص قبل تاريخ البداية ما بتتعدّش في الباقة', () {
+      PricingHelper.groupSessionDays = {1: days(16)};
+      // البداية = بعد 8 حصص: يبقى 8 حصص بس بعدها.
+      final start = DateTime(2026, 8, 14).add(const Duration(days: 3 * 8));
+      final g = pkg(start: start);
+      expect(PricingHelper.packageSessionDays(g).length, 8);
+    });
+
+    test('مجموعة باقة من غير تاريخ بداية ⟹ بتتحسب شهري', () {
+      PricingHelper.groupSessionDays = {1: days(26)};
+      // أغسطس..ديسمبر = 5 شهور × 100.
+      expect(debt(pkg(configured: false), student()), 500);
+    });
+
+    test('بداية 1 ديسمبر: الشهور قبله شهرية (سبتمبر-نوفمبر = 300)', () {
+      PricingHelper.groupSessionDays = {1: days(26)};
+      final g = pkg(start: DateTime(2026, 12, 1));
+      final s = student(since: DateTime(2026, 9, 1));
+      // قبل البداية: سبتمبر + أكتوبر + نوفمبر = 300. وبعدها صفر باقات.
+      expect(debt(g, s, paid: 200), 100);
+    });
+  });
+
+  group('طالب انضم في نص الباقة', () {
+    test('انضم قبل منتصف باقة ⟹ يدفعها كاملة', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      // انضم بعد حصتين (قبل المنتصف).
+      final s = student(since: DateTime(2026, 8, 14).add(const Duration(days: 3 * 2)));
+      expect(debt(pkg(), s), 100);
+    });
+
+    test('انضم بعد منتصف باقة ⟹ من الباقة اللي بعدها', () {
+      PricingHelper.groupSessionDays = {1: days(16)};
+      // انضم بعد 6 حصص (ترتيب 7 > 4): الباقة الأولى مش عليه، والتانية عليه.
+      final s = student(since: DateTime(2026, 8, 14).add(const Duration(days: 3 * 6)));
+      expect(debt(pkg(), s), 100);
+    });
+  });
+
+  group('مهلة السماح', () {
+    test('بتتحسب من يوم اكتمال الباقة', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      final g = pkg();
+      final completed = PricingHelper.packageCompletionDates(g).single;
+      PricingHelper.clock = () => completed.add(const Duration(days: 2, hours: 10));
+      expect(debt(g, student(), grace: 5), 0); // لسه جوه المهلة
+      PricingHelper.clock = () => completed.add(const Duration(days: 5, hours: 10));
+      expect(debt(g, student(), grace: 5), 100); // المهلة خلصت
+    });
+  });
+
+  group('يوم نزول المديونية والمقدّم/المؤخّر ما بيأثروش', () {
+    test('يوم خاص أو عام أو مؤخّر: نفس النتيجة', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      final base = debt(pkg(), student());
+      PricingHelper.billingDay = 20;
+      PricingHelper.billingArrears = true;
+      expect(debt(pkg(billingDay: 15), student()), base);
+      expect(PricingHelper.billingDayFor(pkg(billingDay: 15)), 1);
+    });
+  });
+
+  group('الأيام الشهرية', () {
+    test('monthlyDue لشهر اكتملت فيه باقة = سعرها، ولشهر بلا اكتمال = صفر', () {
+      PricingHelper.groupSessionDays = {1: days(8)};
+      final g = pkg();
+      final done = PricingHelper.packageCompletionDates(g).single;
+      final s = student();
+      double due(DateTime m) => PricingHelper.monthlyDue(
+          student: s, group: g, month: m, allAttendance: const []);
+      expect(due(DateTime(done.year, done.month, 1)), 100);
+      expect(due(DateTime(2027, 1, 1)), 0);
+    });
+  });
+}

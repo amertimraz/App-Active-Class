@@ -704,7 +704,9 @@ class _AddStudentSheetState extends State<_AddStudentSheet> {
                                 controller: _priceCtrl,
                                 label: _selectedGroup?.isPerSession == true
                                     ? 'سعر الحصة'
-                                    : 'الرسوم الشهرية',
+                                    : _selectedGroup?.isPackage == true
+                                        ? 'سعر الباقة'
+                                        : 'الرسوم الشهرية',
                                 keyboardType: TextInputType.number,
                               ),
                             ],

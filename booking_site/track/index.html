@@ -530,6 +530,7 @@
         </div>
         ${showRemaining && remaining === 0 ? `<div class="exempt" style="color:var(--ok)">${icon('check','s')}مفيش مبالغ متبقية</div>` : ''}
         ${exemptPercent > 0 ? `<div class="exempt">${icon('heart','s')}إعفاء ${fmtMoney(exemptPercent)}٪</div>` : ''}
+        ${(d.package && Number(d.package.size) > 0) ? `<div class="exempt">${icon('wallet','s')}الباقة الجارية: ${fmtMoney(Number(d.package.inCurrent) || 0)} من ${fmtMoney(Number(d.package.size))} حصة</div>` : ''}
       </div>
       ${bookletsPanel}
       <div class="panel"><p class="h">${icon('wallet','s')}آخر المدفوعات</p><div class="list">${payRows}</div></div>`;

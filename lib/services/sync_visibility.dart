@@ -97,6 +97,27 @@ bool billingDayDiffers(Object? remote, Object? local) {
   return norm(remote) != norm(local);
 }
 
+/// spec 060 — حقول باقة الحصص على السيرفر (عدد الحصص + تاريخ البداية) تختلف عن المحلي؟
+/// عدد خارج 1..60 وتاريخ فاضي/غير صالح بيتعاملوا كـnull.
+bool packageDiffers(Object? remoteSessions, Object? remoteStart,
+    Object? localSessions, Object? localStart) {
+  int? sessions(Object? v) {
+    final n = (v is num) ? v.toInt() : int.tryParse('${v ?? ''}');
+    return (n == null || n < 1 || n > 60) ? null : n;
+  }
+
+  String? day(Object? v) {
+    final t = '${v ?? ''}'.trim();
+    if (t.length < 10) return null;
+    return DateTime.tryParse(t.substring(0, 10)) == null
+        ? null
+        : t.substring(0, 10);
+  }
+
+  return sessions(remoteSessions) != sessions(localSessions) ||
+      day(remoteStart) != day(localStart);
+}
+
 /// السنتر على السيرفر يختلف عن المحلي (بعد تطبيع: trim + دمج المسافات، وفاضي = null)؟
 bool centerDiffers(Object? remote, Object? local) {
   String? norm(Object? v) {

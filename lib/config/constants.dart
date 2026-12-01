@@ -39,7 +39,7 @@ const double BORDER_RADIUS_LARGE = 16.0;
 
 // Database
 const String DATABASE_NAME = 'active_class.db';
-const int DATABASE_VERSION = 46;
+const int DATABASE_VERSION = 47;
 
 // Table Names
 const String TABLE_GROUPS = 'groups';
@@ -136,6 +136,9 @@ const String COL_GROUP_CENTER = 'center';
 // spec 059 — يوم نزول المديونية الخاص بالمجموعة (1..28، null = زي الإعدادات
 // العامة) — v46، مُزامَن.
 const String COL_GROUP_BILLING_DAY = 'billing_day';
+// spec 060 — باقة الحصص: عدد حصص الباقة وتاريخ بدايتها (للمجموعات من نوع package) — v47.
+const String COL_GROUP_PACKAGE_SESSIONS = 'package_sessions';
+const String COL_GROUP_PACKAGE_START = 'package_start_date';
 
 // Column Names - Students
 const String COL_STUDENT_ID = 'id';
