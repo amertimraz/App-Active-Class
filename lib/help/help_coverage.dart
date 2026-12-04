@@ -43,6 +43,7 @@ const kHelpTopicForRoute = <String, String>{
   ROUTE_NOTIFICATION_SETTINGS: 'at_risk',
   ROUTE_HELP: 'start',
   ROUTE_HELP_TOPIC: 'start',
+  ROUTE_PLANS: 'subscribe',
 };
 
 /// شاشات نظام مش محتاجة موضوع شرح.
@@ -53,7 +54,6 @@ const kHelpIgnoredRoutes = <String>{
   ROUTE_REGISTER,
   ROUTE_ACTIVATION,
   ROUTE_ACCOUNT,
-  ROUTE_PLANS,
 };
 
 /// ميزات حقيقية لسه من غير موضوع مساعدة (دين معلن — شيل المسار من هنا لما

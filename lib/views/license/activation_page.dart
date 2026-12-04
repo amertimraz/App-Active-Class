@@ -210,6 +210,12 @@ class _ActivationPageState extends State<ActivationPage> {
                           fontSize: 13,
                           color: AppTheme.primaryColor.withValues(alpha: 0.8))),
                 ),
+                TextButton.icon(
+                  onPressed: () => Get.to(() => const PlansPage()),
+                  icon: const Icon(Icons.local_offer_rounded, size: 16),
+                  label: const Text('معاك كود خصم؟',
+                      style: TextStyle(fontFamily: 'Cairo', fontSize: 13)),
+                ),
                 if (widget.showBackButton)
                   TextButton(
                     onPressed: () => Get.back(),

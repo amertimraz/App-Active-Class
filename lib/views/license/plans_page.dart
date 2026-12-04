@@ -5,6 +5,11 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:active_class/config/theme.dart';
 import 'package:active_class/controllers/license_controller.dart';
+import 'package:active_class/controllers/settings_controller.dart';
+import 'package:active_class/services/promo_code_service.dart';
+import 'package:active_class/utils/promo_code.dart';
+import 'package:active_class/utils/support_contact.dart';
+import 'package:active_class/views/license/promo_code_card.dart';
 import 'package:active_class/models/plan_config_model.dart';
 import 'package:active_class/views/license/activation_page.dart';
 import 'package:active_class/views/auth/login_screen.dart';
@@ -41,6 +46,36 @@ class _PlansPageState extends State<PlansPage> {
   String? _error;
   bool _sent = false;
 
+  /// كود الخصم المتحقق منه (للمدرسين الجدد).
+  PromoCode? _promo;
+
+  /// رسالة طلب التفعيل بالخصم — عشان تتبعت تاني من كارت النجاح.
+  String? _sentPromoMessage;
+
+  PromoCode? get _activePromo =>
+      canUsePromoCode(LicenseController.to.state.value.name) ? _promo : null;
+
+  String? get _teacherName {
+    final typed = _name.text.trim();
+    if (typed.isNotEmpty) return typed;
+    return Get.isRegistered<SettingsController>()
+        ? Get.find<SettingsController>().teacherFullName.value
+        : null;
+  }
+
+  /// استفسار على واتساب بتفاصيل الخصم (من غير إرسال طلب).
+  Future<void> _inquire(PlanConfigModel? plan) async {
+    final promo = _activePromo;
+    if (promo == null) return;
+    await openSupportWhatsAppMessage(buildPromoMessage(
+      promo: promo,
+      isRequest: false,
+      planName: plan?.nameAr,
+      teacherName: _teacherName,
+      teacherPhone: _phone.text,
+    ));
+  }
+
   static Stream<List<PlanConfigModel>> get _plansStream =>
       FirebaseFirestore.instance
           .collection('plans_config')
@@ -61,25 +96,65 @@ class _PlansPageState extends State<PlansPage> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit(PlanConfigModel? plan) async {
     setState(() {
       _loading = true;
       _error = null;
     });
+    var promo = _activePromo;
+    if (promo != null) {
+      // الأدمن ممكن يكون وقف الكود أو غيّر النسبة بعد ما المدرس اتحقق.
+      final r = await lookupPromoCode(promo.code);
+      if (!mounted) return;
+      final fresh = r.promo;
+      if (fresh == null) {
+        setState(() {
+          _loading = false;
+          _error = r.error;
+          if (r.error == kPromoErrInvalid) _promo = null;
+        });
+        return;
+      }
+      if (fresh.percent != promo.percent) {
+        setState(() {
+          _loading = false;
+          _promo = fresh;
+          _error = 'نسبة الخصم اتحدّثت — راجع السعر واضغط إرسال تاني';
+        });
+        return;
+      }
+      promo = fresh;
+    }
     final err = await LicenseController.to.submitUpgradeRequest(
       name: _name.text,
       phone: _phone.text,
       planId: _selectedPlan,
       message: _message.text,
       paymentMethod: _paymentMethod,
+      extra: promo == null ? null : promoRequestFields(promo),
     );
     if (!mounted) return;
     setState(() => _loading = false);
-    if (err == null) {
-      setState(() => _sent = true);
-    } else {
+    if (err != null) {
       setState(() => _error = err);
+      return;
     }
+    final message = promo == null
+        ? null
+        : buildPromoMessage(
+            promo: promo,
+            isRequest: true,
+            planName: plan?.nameAr,
+            teacherName: _name.text,
+            teacherPhone: _phone.text,
+            paymentMethod: _paymentMethod,
+            note: _message.text,
+          );
+    setState(() {
+      _sent = true;
+      _sentPromoMessage = message;
+    });
+    if (message != null) await openSupportWhatsAppMessage(message);
   }
 
   @override
@@ -168,18 +243,37 @@ class _PlansPageState extends State<PlansPage> {
                       ),
                       const SizedBox(height: 14),
 
+                      // ── كود خصم (المدرسين الجدد) ────────────────
+                      Obx(() {
+                        if (!canUsePromoCode(
+                            LicenseController.to.state.value.name)) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: PromoCodeCard(
+                            applied: _promo,
+                            onChanged: (p) => setState(() => _promo = p),
+                            onInquire: () => _inquire(selectedModel),
+                          ),
+                        );
+                      }),
+
                       // ── البطاقات (بأنيميشن دخول متتابع) ─────────
                       ...plans.asMap().entries.map((e) => _AnimatedEntry(
                             delay: e.key * 90,
                             child: _PlanCard(
                               plan: e.value,
+                              promo: _activePromo,
                               selected: _selectedPlan == e.value.id,
                               onTap: () =>
                                   setState(() => _selectedPlan = e.value.id),
                               onRequest: () {
                                 final p = e.value;
                                 setState(() => _selectedPlan = p.id);
-                                if (p.price.isEmpty) {
+                                // بكود خصم: طلب تفعيل مسجّل حتى لو الباقة
+                                // من غير سعر (وإلا الخصم ما يتعدّش).
+                                if (p.price.isEmpty && _activePromo == null) {
                                   _openPlanWhatsApp(p);
                                 } else {
                                   setState(() => _showForm = true);
@@ -202,7 +296,13 @@ class _PlansPageState extends State<PlansPage> {
                       }),
 
                       if (_sent)
-                        _SuccessCard(onBack: () => Navigator.of(context).pop())
+                        _SuccessCard(
+                          onBack: () => Navigator.of(context).pop(),
+                          onSendWhatsApp: _sentPromoMessage == null
+                              ? null
+                              : () => openSupportWhatsAppMessage(
+                                  _sentPromoMessage!),
+                        )
                       else
                         Obx(() {
                           if (LicenseController.to.hasRequest.value ||
@@ -219,8 +319,11 @@ class _PlansPageState extends State<PlansPage> {
                             error: _error,
                             onPaymentChanged: (m) =>
                                 setState(() => _paymentMethod = m),
+                            summary: _activePromo == null
+                                ? null
+                                : PromoSummary(promo: _activePromo!),
                             onCancel: () => setState(() => _showForm = false),
-                            onSubmit: _submit,
+                            onSubmit: () => _submit(selectedModel),
                           );
                         }),
                     ],
@@ -239,8 +342,9 @@ class _PlansPageState extends State<PlansPage> {
                   }
                   return _BottomCTABar(
                     plan: selectedModel,
+                    hasPromo: _activePromo != null,
                     isDark: isDark,
-                    onTap: selectedModel.price.isEmpty
+                    onTap: selectedModel.price.isEmpty && _activePromo == null
                         ? () => _openPlanWhatsApp(selectedModel)
                         : () => setState(() => _showForm = true),
                   );
@@ -511,11 +615,13 @@ class _TrialBanner extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 class _PlanCard extends StatelessWidget {
   final PlanConfigModel plan;
+  final PromoCode? promo;
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onRequest;
   const _PlanCard({
     required this.plan,
+    required this.promo,
     required this.selected,
     required this.onTap,
     required this.onRequest,
@@ -525,7 +631,9 @@ class _PlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = Color(plan.colorValue);
-    final hasDiscount = plan.hasDiscount;
+    // سعر الباقة ما بيتعرضش خالص. خانته في لوحة الأدمن بتحدد الزر بس:
+    // فاضية = تواصل واتساب، مكتوبة = نموذج طلب. وبكود خصم النموذج دايمًا.
+    final contactOnly = plan.price.isEmpty && promo == null;
     final isPopular = plan.recommended;
 
     return GestureDetector(
@@ -672,106 +780,51 @@ class _PlanCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
 
-                      // ── السعر ─────────────────────────────────
-                      if (plan.price.isEmpty)
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: isDark ? 0.12 : 0.08),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(Icons.chat_rounded, size: 18, color: color),
-                              const SizedBox(width: 8),
-                              Text('السعر بالتواصل مع الدعم على واتساب',
+                      // ── السعر (بالتواصل — من غير أرقام) ─────────
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: isDark ? 0.12 : 0.08),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.chat_rounded, size: 18, color: color),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text('السعر بالتواصل مع الدعم على واتساب',
                                   style: TextStyle(
                                       fontFamily: 'Cairo',
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
                                       color: color)),
-                            ],
-                          ),
-                        )
-                      else
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.04)
-                                : const Color(0xFFF8F9FE),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                plan.price
-                                    .replaceAll(' جنيه', '')
-                                    .replaceAll(' EGP', ''),
-                                style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 36,
-                                    fontWeight: FontWeight.w900,
-                                    color: color,
-                                    height: 1.0),
-                              ),
-                              const SizedBox(width: 6),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: Text('جنيه',
-                                    style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? Colors.white54
-                                            : Colors.black45)),
-                              ),
-                              const Spacer(),
-                              if (hasDiscount)
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(plan.originalPrice,
-                                        style: TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 12,
-                                            color: isDark
-                                                ? Colors.white30
-                                                : Colors.black26,
-                                            decoration:
-                                                TextDecoration.lineThrough)),
-                                    const SizedBox(height: 2),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        gradient: const LinearGradient(colors: [
-                                          Color(0xFFEF4444),
-                                          Color(0xFFF97316),
-                                        ]),
-                                        borderRadius: BorderRadius.circular(7),
-                                      ),
-                                      child: Text(
-                                        'خصم ${_discountPct(plan)}',
-                                        style: const TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: Colors.white),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
+                      ),
                       const SizedBox(height: 14),
+
+                      // ── خصم الكود (نسبة بس) ───────────────────
+                      if (promo != null) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text('خصم ${promo!.percent}% بكودك',
+                              style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF10B981))),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
 
                       // ── المميزات ──────────────────────────────
                       if (plan.features.isNotEmpty)
@@ -818,7 +871,7 @@ class _PlanCard extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
-                                colors: plan.price.isEmpty
+                                colors: contactOnly
                                     ? const [
                                         Color(0xFF25D366),
                                         Color(0xFF128C7E)
@@ -836,14 +889,14 @@ class _PlanCard extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(
-                                    plan.price.isEmpty
+                                    contactOnly
                                         ? Icons.chat_rounded
                                         : Icons.arrow_back_rounded,
                                     size: 15,
                                     color: Colors.white),
                                 const SizedBox(width: 6),
                                 Text(
-                                    plan.price.isEmpty
+                                    contactOnly
                                         ? 'تواصل واتساب'
                                         : 'اطلب هذه الباقة',
                                     style: const TextStyle(
@@ -865,14 +918,6 @@ class _PlanCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  String _discountPct(PlanConfigModel plan) {
-    final orig =
-        double.tryParse(plan.originalPrice.replaceAll(RegExp(r'[^\d.]'), ''));
-    final curr = double.tryParse(plan.price.replaceAll(RegExp(r'[^\d.]'), ''));
-    if (orig == null || curr == null || orig == 0) return '';
-    return '${((orig - curr) / orig * 100).round()}%';
   }
 }
 
@@ -924,17 +969,18 @@ class _TrustRow extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 class _BottomCTABar extends StatelessWidget {
   final PlanConfigModel plan;
+  final bool hasPromo;
   final bool isDark;
   final VoidCallback onTap;
   const _BottomCTABar({
     required this.plan,
+    required this.hasPromo,
     required this.isDark,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final priceNum = plan.price.replaceAll(' جنيه', '').replaceAll(' EGP', '');
     // بعض التابلت الرخيصة ما بتبلّغش المساحة الحقيقية لشريط التنقل السفلي
     // (MediaQuery.padding.bottom بيرجع صفر أو رقم أقل من الحقيقي)، فبنضمن
     // حد أدنى للـ padding عشان الزر ميتقطعش تحت الشريط.
@@ -968,41 +1014,17 @@ class _BottomCTABar extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         color: isDark ? Colors.white : Colors.black87)),
-                if (plan.price.isNotEmpty)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(priceNum,
-                          style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              color: AppTheme.primaryColor,
-                              height: 1.1)),
-                      const SizedBox(width: 4),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text('جنيه ${plan.period}',
-                            style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 10,
-                                color:
-                                    isDark ? Colors.white38 : Colors.black38)),
-                      ),
-                    ],
-                  )
-                else
-                  Text('السعر بالتواصل مع الدعم',
-                      style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 11,
-                          color: isDark ? Colors.white38 : Colors.black38)),
+                Text('السعر بالتواصل مع الدعم',
+                    style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11,
+                        color: isDark ? Colors.white38 : Colors.black38)),
               ],
             ),
           ),
           // زر الاشتراك / التواصل
           Builder(builder: (context) {
-            final isContact = plan.price.isEmpty;
+            final isContact = plan.price.isEmpty && !hasPromo;
             final colors = isContact
                 ? const [Color(0xFF25D366), Color(0xFF128C7E)]
                 : const [Color(0xFF4F46E5), Color(0xFF9333EA)];
@@ -1213,6 +1235,7 @@ class _RequestForm extends StatelessWidget {
   final bool loading;
   final String? error;
   final void Function(String) onPaymentChanged;
+  final Widget? summary;
   final VoidCallback onCancel, onSubmit;
 
   const _RequestForm({
@@ -1224,6 +1247,7 @@ class _RequestForm extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.onPaymentChanged,
+    this.summary,
     required this.onCancel,
     required this.onSubmit,
   });
@@ -1306,6 +1330,7 @@ class _RequestForm extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (summary != null) summary!,
                   _FormField(
                       ctrl: nameCtrl,
                       hint: 'اسمك الكريم',
@@ -1468,7 +1493,10 @@ class _RequestForm extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 class _SuccessCard extends StatelessWidget {
   final VoidCallback onBack;
-  const _SuccessCard({required this.onBack});
+
+  /// طلب بكود خصم: إعادة فتح رسالة الواتساب بالتفاصيل.
+  final VoidCallback? onSendWhatsApp;
+  const _SuccessCard({required this.onBack, this.onSendWhatsApp});
 
   @override
   Widget build(BuildContext context) => _AnimatedEntry(
@@ -1518,6 +1546,18 @@ class _SuccessCard extends StatelessWidget {
                   height: 1.6),
             ),
             const SizedBox(height: 20),
+            if (onSendWhatsApp != null) ...[
+              FilledButton.icon(
+                onPressed: onSendWhatsApp,
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF128C7E)),
+                icon: const Icon(Icons.chat_rounded, size: 16),
+                label: const Text('ابعت التفاصيل على واتساب',
+                    style: TextStyle(
+                        fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(height: 10),
+            ],
             ElevatedButton(
               onPressed: onBack,
               style: ElevatedButton.styleFrom(

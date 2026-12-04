@@ -59,14 +59,38 @@ service cloud.firestore {
       }
     }
 
+    // أكواد خصم المدرسين المسوّقين — المعرّف هو الكود نفسه. get بس لأي
+    // مستخدم مسجّل دخول (لازم يعرف الكود)، والسرد والكتابة للأدمن عشان محدش
+    // يسحب قايمة الأكواد. المستند ما فيهوش أي بيانات خاصة.
+    match /promo_codes/{code} {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if isAdmin();
+    }
+
     // طلبات الترقية — كل مستخدم يشوف/ينشئ طلبه هو بس (ownerUid = uid
     // المستخدم المجهول من التطبيق)، والموافقة/الرفض (تعديل status
     // وlicenseCode) مقصورة على الأدمن عشان محدش يقدر يوافق لنفسه على طلبه.
     match /upgrade_requests/{docId} {
+      // طلب من غير خصم، أو خصم مطابق حرفيًا لكود شغّال — عشان محدش يكتب
+      // لنفسه نسبة أو اسم صاحب كود من عنده.
+      function _promoOk() {
+        return !request.resource.data.keys().hasAny(
+                   ['promoCode', 'promoPercent', 'promoTeacher'])
+               || _promoMatches(get(/databases/$(database)/documents/promo_codes/$(request.resource.data.promoCode)).data);
+      }
+      function _promoMatches(promo) {
+        return promo.active == true
+               && request.resource.data.promoPercent == promo.percent
+               && request.resource.data.promoTeacher == promo.teacherName
+               && (promo.get('expiresAt', null) == null
+                   || promo.expiresAt > request.time);
+      }
+
       allow create: if request.auth != null
                     && request.resource.data.ownerUid == request.auth.uid
                     && request.resource.data.status == 'pending'
-                    && request.resource.data.licenseCode == '';
+                    && request.resource.data.licenseCode == ''
+                    && _promoOk();
 
       // مستندات قديمة اتعملت قبل إضافة ownerUid (مفيهاش الحقل خالص) —
       // نسمح بقراءتها لأي مستخدم مسجّل دخول عشان مانكسرش فحص "هل عندي

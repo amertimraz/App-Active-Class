@@ -56,7 +56,12 @@ Future<void> openSupportWhatsApp({String? topic}) async {
   final name = Get.isRegistered<SettingsController>()
       ? Get.find<SettingsController>().teacherFullName.value
       : null;
-  final message = buildSupportMessage(teacherName: name, topic: topic);
+  await openSupportWhatsAppMessage(
+      buildSupportMessage(teacherName: name, topic: topic));
+}
+
+/// يفتح واتساب رقم الإدارة برسالة جاهزة (المستخدم هو اللي بيضغط إرسال).
+Future<void> openSupportWhatsAppMessage(String message) async {
   final uri = Uri.parse(
       'https://wa.me/$kSupportPhone?text=${Uri.encodeComponent(message)}');
   try {
