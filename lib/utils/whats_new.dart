@@ -25,6 +25,18 @@ class ReleaseNote {
 
 /// الأحدث أولًا.
 const List<ReleaseNote> kReleaseNotes = [
+  ReleaseNote('1.2.99', [
+    ReleaseItem(
+      'كود خصم للمدرسين الجدد',
+      'لو مدرس رشّحلك التطبيق، اكتب كوده في صفحة الباقات وشوف نسبة الخصم وابعت طلب التفعيل.',
+      icon: 'star',
+    ),
+    ReleaseItem(
+      'صفحة الباقات',
+      'السعر بقى بالتواصل مع الدعم على واتساب.',
+      icon: 'chat',
+    ),
+  ]),
   ReleaseNote('1.2.98', [
     ReleaseItem(
       'حضور الضيف صح',
