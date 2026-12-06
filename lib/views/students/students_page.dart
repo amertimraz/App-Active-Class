@@ -29,6 +29,9 @@ import 'package:active_class/widgets/edit_student_sheet.dart';
 import 'package:active_class/widgets/remove_student_dialog.dart';
 import 'package:active_class/widgets/import_students_dialog.dart';
 import 'package:active_class/widgets/exempt_widgets.dart';
+import 'package:active_class/services/export_service.dart';
+import 'package:active_class/utils/helpers.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:media_store_plus/media_store_plus.dart';
@@ -103,6 +106,26 @@ class _StudentsPageState extends State<StudentsPage>
     super.dispose();
   }
 
+  Future<void> _exportStudents() async {
+    // بيتبع الفلتر الحالي: لو مجموعة متحددة يطلع طلابها بس.
+    final list = controller.filteredStudents.toList();
+    if (list.isEmpty) {
+      ToastHelper.info('مفيش طلاب للتصدير');
+      return;
+    }
+    ToastHelper.info('جاري التصدير…');
+    final res = await ExportService().exportStudentsXlsx(
+      students: list,
+      groups: _groups,
+    );
+    if (!mounted) return;
+    if (res.success && res.path != null) {
+      await Share.shareXFiles([XFile(res.path!)], subject: 'قايمة الطلاب');
+    } else {
+      ToastHelper.error(res.error ?? 'تعذّر التصدير');
+    }
+  }
+
   Group? _groupOf(Student s) =>
       _groups.where((g) => g.id == s.groupId).firstOrNull;
 
@@ -146,6 +169,8 @@ class _StudentsPageState extends State<StudentsPage>
                     groups: _groups,
                     onImported: () => controller.loadAllStudents(),
                   );
+                case 'export':
+                  _exportStudents();
                 case 'points':
                   Get.to(() => const PointsPage());
                 case 'siblings':
@@ -161,6 +186,14 @@ class _StudentsPageState extends State<StudentsPage>
                   Icon(Icons.upload_file_rounded, size: 20),
                   SizedBox(width: 10),
                   Text('استيراد من إكسل'),
+                ]),
+              ),
+              PopupMenuItem(
+                value: 'export',
+                child: Row(children: [
+                  Icon(Icons.download_rounded, size: 20),
+                  SizedBox(width: 10),
+                  Text('تصدير الطلاب إلى إكسل'),
                 ]),
               ),
               PopupMenuItem(

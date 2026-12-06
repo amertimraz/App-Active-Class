@@ -1911,11 +1911,66 @@ class ExportService {
   String _pctStr(double? earned, double max) =>
       (earned == null || max <= 0) ? '' : '${(earned / max * 100).round()}%';
 
-  Future<ExportResult> _saveXlsx(List<List<String>> rows, String name) async {
+  /// قايمة الطلاب النشطين في ملف إكسل (الاسم، الكود، المجموعة، الأرقام، السعر…).
+  /// الأرقام بتتحفظ كنص عشان الصفر اللي في الأول ما يضيعش.
+  Future<ExportResult> exportStudentsXlsx({
+    required List<Student> students,
+    required List<Group> groups,
+  }) async {
+    try {
+      final names = {for (final g in groups) g.id: g.name};
+      final df = DateFormat('yyyy-MM-dd');
+      String d(DateTime? v) => v == null ? '' : df.format(v);
+      final sorted = [...students]..sort((a, b) {
+          final g = (names[a.groupId] ?? '').compareTo(names[b.groupId] ?? '');
+          return g != 0 ? g : a.name.compareTo(b.name);
+        });
+      final rows = <List<String>>[
+        [
+          'الاسم',
+          'الكود',
+          'المجموعة',
+          'رقم ولي الأمر',
+          'رقم الطالب',
+          'السعر',
+          'نسبة الإعفاء',
+          'تاريخ الميلاد',
+          'تاريخ التسجيل',
+        ],
+        for (final s in sorted)
+          [
+            s.name,
+            s.code,
+            names[s.groupId] ?? '',
+            s.guardianPhone ?? '',
+            s.studentPhone ?? '',
+            _gradeFmt(s.price),
+            s.exemptPercent > 0 ? '${_gradeFmt(s.exemptPercent)}%' : '',
+            d(s.birthDate),
+            d(s.createdAt),
+          ],
+      ];
+      final stamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      // لو كل الطلاب من مجموعة واحدة، اسم الملف باسمها.
+      final groupIds = sorted.map((s) => s.groupId).toSet();
+      final groupName =
+          groupIds.length == 1 ? (names[groupIds.first] ?? '') : '';
+      final safeGroup = groupName
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '-')
+          .trim();
+      final base = safeGroup.isEmpty ? 'الطلاب' : safeGroup;
+      return _saveXlsx(rows, '${base}_$stamp', sheetName: 'الطلاب');
+    } catch (e) {
+      return ExportResult.fail('تعذّر تصدير الطلاب: $e');
+    }
+  }
+
+  Future<ExportResult> _saveXlsx(List<List<String>> rows, String name,
+      {String sheetName = 'النتائج'}) async {
     final wb = xl.Excel.createExcel();
     final def = wb.getDefaultSheet()!;
-    wb.rename(def, 'النتائج');
-    final sheet = wb['النتائج'];
+    wb.rename(def, sheetName);
+    final sheet = wb[sheetName];
     for (final r in rows) {
       sheet.appendRow(r.map((c) => xl.TextCellValue(c)).toList());
     }

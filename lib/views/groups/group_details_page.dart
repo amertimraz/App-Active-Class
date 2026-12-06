@@ -1221,12 +1221,20 @@ Future<void> _exportGroupRosterPdf(Group g, List<Student> students) async {
           2: const pw.FlexColumnWidth(2),
           3: const pw.FlexColumnWidth(2),
           4: const pw.FlexColumnWidth(2),
+          5: const pw.FlexColumnWidth(2),
         },
         children: [
           pw.TableRow(
             decoration:
                 const pw.BoxDecoration(color: PdfColor.fromInt(0xFF4F46E5)),
-            children: ['#', 'اسم الطالب', 'الكود', 'هاتف ولي الأمر', 'الرسوم']
+            children: [
+              '#',
+              'اسم الطالب',
+              'الكود',
+              'هاتف الطالب',
+              'هاتف ولي الأمر',
+              'الرسوم'
+            ]
                 .map((h) => pw.Padding(
                       padding: const pw.EdgeInsets.all(8),
                       child: pw.Text(h,
@@ -1249,6 +1257,9 @@ Future<void> _exportGroupRosterPdf(Group g, List<Student> students) async {
                 '${i + 1}',
                 s.name,
                 s.code,
+                s.studentPhone?.trim().isNotEmpty == true
+                    ? s.studentPhone!
+                    : '-',
                 s.guardianPhone?.trim().isNotEmpty == true
                     ? s.guardianPhone!
                     : '-',
