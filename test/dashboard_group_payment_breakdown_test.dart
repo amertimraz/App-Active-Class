@@ -174,4 +174,45 @@ void main() {
     expect(b.unpaidEntries, isEmpty);
     expect(b.groupBreakdown.single.remaining, 0);
   });
+
+  test('بعد إسقاط القديم، دفعة الشهر تتحسب محصّل مش مُسقَط', () {
+    final s = student(1, 1, 200);
+    final base = computeMonthlyBreakdown(
+      students: [s],
+      paymentsByStudent: const {},
+      groupById: groupById,
+      allAttendance: const [],
+      month: month,
+      prevMonth: prevMonth,
+    );
+    final oldDebt = PricingHelper.totalDueThrough(
+      student: s,
+      group: groupById[1],
+      month: prevMonth,
+      allAttendance: const [],
+      siblingGroupMembers: [s],
+    );
+    expect(oldDebt, greaterThan(0));
+    final b = computeMonthlyBreakdown(
+      students: [s],
+      paymentsByStudent: {
+        1: [
+          // الدفعة الأول في القايمة عشان نتأكد إن الترتيب بالتاريخ.
+          Payment(studentId: 1, date: month, amount: base.expected),
+          Payment(
+              studentId: 1,
+              date: prevMonth,
+              amount: oldDebt,
+              storedKind: PaymentKind.writeOff),
+        ]
+      },
+      groupById: groupById,
+      allAttendance: const [],
+      month: month,
+      prevMonth: prevMonth,
+    );
+    expect(b.collected, base.expected);
+    expect(b.writtenOff, 0);
+    expect(b.unpaidEntries, isEmpty);
+  });
 }

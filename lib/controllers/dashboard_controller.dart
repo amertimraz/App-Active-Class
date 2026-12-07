@@ -12,6 +12,7 @@ import 'package:active_class/config/constants.dart';
 import 'package:active_class/controllers/attendance_controller.dart';
 import 'package:active_class/controllers/settings_controller.dart';
 import 'package:active_class/utils/billing_day.dart';
+import 'package:active_class/utils/payment_allocation.dart';
 import 'package:active_class/utils/pricing_helper.dart';
 import 'package:active_class/utils/billing_period.dart';
 import 'package:active_class/utils/single_flight.dart';
@@ -39,7 +40,7 @@ class StudentMonthLine {
   // كل الدفعات الحقيقية للطالب (أي تاريخ) — بتتوزّع FIFO على الشهور، فدفعة
   // مؤرَّخة في شهر تاني ممكن تتحسب على الشهر ده.
   final List<Payment> payments;
-  final double dueBefore; // مستحق الشهور اللي قبل الشهر ده
+  final double dueBefore; // مستحق الشهور اللي فاتت اللي بتغطّيه الفلوس
   const StudentMonthLine({
     required this.student,
     required this.due,
@@ -150,24 +151,19 @@ MonthlyPaymentBreakdown computeMonthlyBreakdown({
       month: prevMonth,
       siblingGroupMembers: students,
     );
-    final totalPaid =
-        studentPayments.fold<double>(0, (sum, p) => sum + p.amount);
-    final paidThisMonth = (totalPaid - dueBefore).clamp(0.0, dueThisMonth);
+    // الدفعات والإسقاط بيتوزّعوا مع بعض بترتيب تاريخهم على المديونية (الأقدم
+    // أولًا)، فالمحصّل (فلوس حقيقية) والمُسقَط للشهر ده بييجوا من نفس التوزيع.
+    final slice = allocateToSlice(studentPayments,
+        from: dueBefore, length: dueThisMonth);
+    final realPaidThisMonth = slice.cash;
+    final writtenOffThisMonth = slice.writtenOff;
+    final paidThisMonth = realPaidThisMonth + writtenOffThisMonth;
+    final realPayments =
+        studentPayments.where((p) => p.isCollection).toList();
+    // كام من المستحق القديم غطّته فلوس (من غير اللي اتسقط) — لسطر الشرح.
+    final cashBefore =
+        allocateToSlice(studentPayments, from: 0, length: dueBefore).cash;
 
-    // spec 038 — "محصَّل" المعروض في الكارت لازم يستبعد صفوف إسقاط
-    // المديونية (مش فلوس حقيقية دخلت) — بيُحسب من نسخة مفلترة منفصلة
-    // بنفس منطق FIFO، عشان الرقمين (الحقيقي مقابل "لم يدفع") يفضلوا
-    // متسقين مع بعض لنفس الطالب.
-    final realPayments = studentPayments
-        .where((p) => p.isCollection)
-        .toList();
-    final realTotalPaid =
-        realPayments.fold<double>(0, (sum, p) => sum + p.amount);
-    final realPaidThisMonth =
-        (realTotalPaid - dueBefore).clamp(0.0, dueThisMonth);
-
-    final writtenOffThisMonth =
-        (paidThisMonth - realPaidThisMonth).clamp(0.0, dueThisMonth).toDouble();
     expected += dueThisMonth;
     collected += realPaidThisMonth;
     writtenOff += writtenOffThisMonth;
@@ -204,7 +200,7 @@ MonthlyPaymentBreakdown computeMonthlyBreakdown({
           writtenOff: writtenOffThisMonth,
           unpaid: isUnpaid,
           payments: realPayments,
-          dueBefore: dueBefore,
+          dueBefore: cashBefore,
         ),
       ],
     );

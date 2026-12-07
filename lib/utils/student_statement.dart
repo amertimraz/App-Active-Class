@@ -8,6 +8,7 @@ import 'package:active_class/models/attendance_model.dart';
 import 'package:active_class/models/group_model.dart';
 import 'package:active_class/models/payment_model.dart';
 import 'package:active_class/models/student_model.dart';
+import 'package:active_class/utils/payment_allocation.dart';
 import 'package:active_class/utils/payment_note.dart';
 import 'package:active_class/utils/pricing_helper.dart';
 
@@ -77,10 +78,8 @@ class StudentStatement {
         : null;
     final collections = payments.where((p) => p.isCollection).toList();
     final writeOffs = payments.where((p) => p.isWriteOff).toList();
-    var collLeft = collections.fold(0.0, (s, p) => s + p.amount);
-    var woLeft = writeOffs.fold(0.0, (s, p) => s + p.amount);
-    final totalPaid = collLeft;
-    final totalWo = woLeft;
+    final totalPaid = collections.fold(0.0, (s, p) => s + p.amount);
+    final totalWo = writeOffs.fold(0.0, (s, p) => s + p.amount);
 
     final start = student.attendanceStart ?? student.createdAt;
     final rows = <StatementMonth>[];
@@ -100,12 +99,10 @@ class StudentStatement {
           siblingGroupMembers: siblingGroupMembers,
         );
         final due = (cum - prevCum).clamp(0.0, double.infinity).toDouble();
+        final slice = allocateToSlice(payments, from: prevCum, length: due);
         prevCum = cum;
-        final paid = due < collLeft ? due : collLeft;
-        collLeft -= paid;
-        final rest = due - paid;
-        final wo = rest < woLeft ? rest : woLeft;
-        woLeft -= wo;
+        final paid = slice.cash;
+        final wo = slice.writtenOff;
         totalDue += due;
         rows.add(StatementMonth(
             month: cursor, due: due, paid: paid, writtenOff: wo));
@@ -124,7 +121,8 @@ class StudentStatement {
       totalDue: totalDue,
       totalPaid: totalPaid,
       totalWrittenOff: totalWo,
-      advance: collLeft + woLeft,
+      advance:
+          (totalPaid + totalWo - totalDue).clamp(0.0, double.infinity).toDouble(),
     );
   }
 }
