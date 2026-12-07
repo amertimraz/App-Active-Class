@@ -25,7 +25,7 @@ class ReleaseNote {
 
 /// الأحدث أولًا.
 const List<ReleaseNote> kReleaseNotes = [
-  ReleaseNote('1.2.100', [
+  ReleaseNote('1.2.101', [
     ReleaseItem(
       'محصّل الشهر بعد إسقاط المديونية',
       'لو أسقطت مديونية قديمة، الدفعات اللي بعدها بقت تظهر «محصّل» على شهرها بدل «مُسقَط». دفعاتك محفوظة زي ما هي.',
