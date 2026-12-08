@@ -1,6 +1,7 @@
 // lib/utils/group_price_helper.dart
 import 'package:flutter/material.dart';
 import 'package:active_class/widgets/chalk_dialog.dart';
+import 'package:active_class/widgets/write_off_warning.dart';
 import 'package:active_class/controllers/student_controller.dart';
 import 'package:active_class/utils/helpers.dart';
 
@@ -43,6 +44,32 @@ Future<void> offerBulkStudentPriceUpdate(
     cancelLabel: 'لا، سيبهم زي ما هما',
   );
   if (confirmed != true) return;
+
+  // تخفيض السعر ممكن يحوّل إسقاط مديونية سابق لرصيد زيادة — ننبّه قبل التنفيذ.
+  var affected = 0;
+  final targets = studentController.students
+      .where((s) => s.groupId == groupId && s.price == oldPrice)
+      .toList();
+  for (final s in targets) {
+    if (await loadAddedWriteOffExcess(s, s.copyWith(price: newPrice)) > 0) {
+      affected++;
+    }
+  }
+  if (affected > 0) {
+    if (!context.mounted) return;
+    final go = await showChalkConfirm(
+      context,
+      icon: Icons.warning_amber_rounded,
+      tone: ChalkTone.caution,
+      title: 'التعديل هيعمل رصيد زيادة',
+      message: 'عدد $affected من الطلاب دول اتعمل لهم «إسقاط مديونية» قبل كده، '
+          'وبالسعر الجديد جزء من اللي اتسقط هيتحسب رصيد ليهم.',
+      confirmLabel: 'حدّث السعر برضه',
+      cancelLabel: 'إلغاء',
+    );
+    if (!go) return;
+  }
+
   final updatedCount = await studentController.bulkUpdatePriceForGroupDefault(
       groupId: groupId, oldPrice: oldPrice, newPrice: newPrice);
   if (updatedCount > 0) {

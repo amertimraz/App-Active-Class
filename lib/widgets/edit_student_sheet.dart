@@ -11,6 +11,7 @@ import 'package:active_class/services/contact_picker_service.dart';
 import 'package:active_class/services/notification_service.dart';
 import 'package:active_class/widgets/custom_widgets.dart';
 import 'package:active_class/widgets/phone_field.dart';
+import 'package:active_class/widgets/write_off_warning.dart';
 import 'package:active_class/controllers/settings_controller.dart';
 import 'package:active_class/widgets/exempt_widgets.dart';
 import 'package:active_class/widgets/code_scanner_page.dart';
@@ -358,6 +359,9 @@ class _EditStudentSheetState extends State<EditStudentSheet> {
         exemptReason: finalReason,
         clearExemptReason: !_isExempt,
       );
+
+      // قبل أي كتابة: تنبيه لو التعديل هيحوّل إسقاط مديونية سابق لرصيد زيادة.
+      if (!await confirmWriteOffExcess(context, widget.student, updated)) return;
 
       final db = DatabaseService();
       // فك ربط الأعضاء اللي اتشالوا من القائمة (فك جزئي — عضو ده بس،
