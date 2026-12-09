@@ -52,13 +52,9 @@ class _OnlineExamResultsPageState extends State<OnlineExamResultsPage> {
   void initState() {
     super.initState();
     _load();
-    WhatsAppAutoService.instance.examSendAvailable().then((v) {
-      if (mounted && v) setState(() => _autoAvailable = true);
-    });
   }
 
-  // spec 061 — زر الإرسال التلقائي بيظهر بس لو الخدمة متاحة لحسابك.
-  bool _autoAvailable = false;
+  // spec 061 — زر الإرسال التلقائي.
 
   Future<void> _sendGradesAuto() async {
     final grades = await _approvedGrades();
@@ -454,7 +450,7 @@ class _OnlineExamResultsPageState extends State<OnlineExamResultsPage> {
               tooltip: 'إرسال النتائج واتساب',
               onPressed: _sendResults,
             ),
-            if (_autoAvailable)
+            if (WhatsAppAutoService.instance.examSendVisible)
               IconButton(
                 icon: const Icon(Icons.bolt_rounded, color: Color(0xFF3B82F6)),
                 tooltip: 'إرسال الدرجات تلقائيًا',

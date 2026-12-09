@@ -11,6 +11,8 @@ import 'package:active_class/models/exam_model.dart';
 import 'package:active_class/services/whatsapp_auto_service.dart';
 import 'package:active_class/utils/helpers.dart';
 import 'package:active_class/utils/whatsapp_auto_rules.dart';
+import 'package:active_class/views/settings/settings_page.dart'
+    show openWaAutoSettings;
 
 const _kSkipLabels = <WaExamSkip, String>{
   WaExamSkip.absent: 'غايب عن الامتحان',
@@ -25,6 +27,12 @@ const _kSkipLabels = <WaExamSkip, String>{
 Future<void> sendExamGradesAuto(
     BuildContext context, Exam exam, List<ExamGrade> grades) async {
   final svc = WhatsAppAutoService.instance;
+  final state = await svc.examSendState();
+  if (!context.mounted) return;
+  if (state != WaExamSendState.ready) {
+    await _showNotReady(context, state);
+    return;
+  }
   WaExamPlan plan;
   ({int remaining, int limit, int used, int extra})? quota;
   try {
@@ -149,4 +157,47 @@ Widget _skippedList(WaExamPlan plan) {
         ),
     ],
   );
+}
+
+/// الخدمة مش جاهزة: نقول للمدرس إيه الناقص، ونوديه للصفحة لو هو اللي يقدر يصلّحه.
+Future<void> _showNotReady(BuildContext context, WaExamSendState s) async {
+  final (String msg, bool canOpen) = switch (s) {
+    WaExamSendState.autoOff => (
+        'الإرسال التلقائي مقفول عندك. افتح «الإرسال التلقائي» وفعّل '
+            '**إرسال واتساب تلقائي**، وبعدين ارجع واضغط الزر تاني.',
+        true
+      ),
+    WaExamSendState.examTypeOff => (
+        'نوع «درجة الامتحان» مقفول. افتح «الإرسال التلقائي» وشغّله من '
+            '«أنواع الرسايل التلقائية».',
+        true
+      ),
+    WaExamSendState.locked => (
+        'الخدمة لسه ما اتفتحتش لحسابك من الإدارة. افتح «الإرسال التلقائي» '
+            'واضغط «اطلب التفعيل على واتساب».',
+        true
+      ),
+    WaExamSendState.paused => (
+        'الخدمة موقوفة مؤقتًا من الإدارة. تواصل معانا من صفحة الإرسال التلقائي.',
+        true
+      ),
+    WaExamSendState.ready => ('', false),
+  };
+  final open = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('الإرسال التلقائي مش جاهز'),
+      content: Text(msg.replaceAll('**', '')),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('لاحقًا')),
+        if (canOpen)
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('افتح الإرسال التلقائي')),
+      ],
+    ),
+  );
+  if (open == true) await openWaAutoSettings();
 }

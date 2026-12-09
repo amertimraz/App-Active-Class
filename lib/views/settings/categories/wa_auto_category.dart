@@ -45,6 +45,11 @@ typedef _WaQuota = ({int remaining, int limit, int used, int extra});
 const _kWaDone = Color(0xFF4AD6A3);
 const _kWaDoneInk = Color(0xFF062B20);
 
+/// يفتح صفحة «الإرسال التلقائي» من برّه الإعدادات (مثلًا من شاشة الدرجات).
+Future<void> openWaAutoSettings() async {
+  await Get.to(() => const _WaAutoCategoryPage());
+}
+
 class _WaAutoCategoryPage extends StatefulWidget {
   const _WaAutoCategoryPage();
 

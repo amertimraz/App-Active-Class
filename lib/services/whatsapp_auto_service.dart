@@ -30,6 +30,9 @@ import 'package:active_class/utils/support_contact.dart';
 /// حالة موافقة ولي أمر طالب كما هي على السيرفر.
 enum WaConsent { none, granted, stopped }
 
+/// حالة الإرسال التلقائي لدرجات الامتحان بالنسبة لزر الشاشة (spec 061).
+enum WaExamSendState { ready, autoOff, examTypeOff, locked, paused }
+
 /// خطأ بسيط برسالة عربي تتعرض للمدرس.
 /// حالة تفعيل الخدمة (قفل افتراضي: الأدمن هو اللي يفتحها).
 class WaActivation {
@@ -492,17 +495,21 @@ class WhatsAppAutoService {
 
   // ───────────────── درجة الامتحان (spec 061) ─────────────────
 
-  /// الزر يظهر لصاحب الحساب بس، والخدمة شغالة ومفتوحة من الإدارة، والنوع شغال.
-  /// بيرجع false لو الحالة مش معروفة (مفيش نت) — الزر اليدوي بيفضل موجود.
-  Future<bool> examSendAvailable() async {
-    try {
-      if (!_featureOn || TeamModeService().isAssistant) return false;
-      if (!Get.find<SettingsController>().waAutoExam.value) return false;
-      final a = await loadActivation() ?? await cachedActivation();
-      return a?.allowed ?? false;
-    } catch (_) {
-      return false;
+  /// الزر بيظهر لصاحب الحساب دايمًا (المساعد لأ). الحالة دي بتحدد هل الضغطة
+  /// تبعت فعلًا ولا تشرح للمدرس إيه الناقص عشان يفعّل الخدمة.
+  bool get examSendVisible => !TeamModeService().isAssistant;
+
+  Future<WaExamSendState> examSendState() async {
+    if (!_featureOn) return WaExamSendState.autoOff;
+    if (!Get.find<SettingsController>().waAutoExam.value) {
+      return WaExamSendState.examTypeOff;
     }
+    // حالة مجهولة (مفيش نت ولا كاش): نكمّل، والتجهيز هيقول لو مفيش اتصال.
+    final a = await loadActivation() ?? await cachedActivation();
+    if (a == null) return WaExamSendState.ready;
+    if (a.paused) return WaExamSendState.paused;
+    if (!a.activated) return WaExamSendState.locked;
+    return WaExamSendState.ready;
   }
 
   /// يجهّز خطة إرسال درجات امتحان لقايمة درجات (من شاشة الرصد أو الإلكتروني).

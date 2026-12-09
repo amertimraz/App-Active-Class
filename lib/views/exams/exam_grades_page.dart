@@ -54,8 +54,6 @@ class _ExamGradesPageState extends State<ExamGradesPage> {
   // زر إرسال واتساب (فردي/جماعي) يقدر يجيب الرقم من غير استعلام DB لكل
   // صف. راجع specs/008-exam-whatsapp-results.
   Map<int, Student> _studentsById = {};
-  // spec 061 — زر الإرسال التلقائي بيظهر بس لو الخدمة متاحة لحسابك.
-  bool _autoAvailable = false;
   // طابور بدل قفل: لو فيه حفظ شغال لنفس الطالب، الطلب الجديد بينتظره
   // يخلص الأول بدل ما يتجاهَل (منع فقدان تعديلات لو المستخدم كان سريع).
   final Map<int, Future<void>> _pending = {};
@@ -65,9 +63,6 @@ class _ExamGradesPageState extends State<ExamGradesPage> {
     super.initState();
     _ec = Get.find<ExamController>();
     _load();
-    WhatsAppAutoService.instance.examSendAvailable().then((v) {
-      if (mounted && v) setState(() => _autoAvailable = true);
-    });
   }
 
   @override
@@ -713,7 +708,7 @@ class _ExamGradesPageState extends State<ExamGradesPage> {
             tooltip: 'إرسال نتائج للكل عبر واتساب',
             onPressed: _confirmSendAllResults,
           ),
-          if (_autoAvailable)
+          if (WhatsAppAutoService.instance.examSendVisible)
             IconButton(
               icon: const Icon(Icons.bolt_rounded, color: Color(0xFF3B82F6)),
               tooltip: 'إرسال الدرجات تلقائيًا',
