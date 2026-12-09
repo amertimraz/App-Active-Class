@@ -271,6 +271,7 @@ const String SETTING_WA_AUTO_ENABLED = 'wa_auto_enabled';
 const String SETTING_WA_AUTO_ABSENCE = 'wa_auto_absence';
 const String SETTING_WA_AUTO_LATE = 'wa_auto_late';
 const String SETTING_WA_AUTO_RECEIPT = 'wa_auto_receipt';
+const String SETTING_WA_AUTO_EXAM = 'wa_auto_exam'; // spec 061
 const String SETTING_WA_AUTO_LATE_LAST_RUN = 'wa_auto_late_last_run';
 
 // تطبيق واتساب اللي بتتبعت منه الرسايل اليدوية: default / ask / whatsapp / business

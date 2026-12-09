@@ -35,6 +35,7 @@ const _kWaKindAr = <String, String>{
   'absence': 'تنبيه غياب',
   'late_payment': 'تذكير دفع',
   'receipt': 'إيصال دفعة',
+  'exam_result': 'درجة امتحان',
   'test': 'رسالة اختبار',
 };
 
@@ -927,6 +928,7 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
       (Icons.event_busy_rounded, 'تنبيه الغياب لولي الأمر أول بأول'),
       (Icons.receipt_long_rounded, 'إيصال الدفعة بعد كل تحصيل'),
       (Icons.payments_rounded, 'تذكير تأخر الدفع أسبوعيًا'),
+      (Icons.grading_rounded, 'درجة الامتحان لولي الأمر بضغطة واحدة'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1071,42 +1073,62 @@ class _WaAutoCategoryPageState extends State<_WaAutoCategoryPage> {
           'أنواع الرسايل التلقائية',
           Icons.tune_rounded,
           const Color(0xFF8B5CF6),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _typeCard(t,
-                    rx: settings.waAutoAbsence,
-                    icon: Icons.event_busy_rounded,
-                    color: const Color(0xFFEF4444),
-                    title: 'تنبيه الغياب',
-                    set: (v) async {
-                      await settings.setWaAutoAbsence(v);
-                      await WhatsAppAutoService.instance.syncSettings();
-                    }),
-                const SizedBox(width: AppSpace.sm),
-                _typeCard(t,
-                    rx: settings.waAutoReceipt,
-                    icon: Icons.receipt_long_rounded,
-                    color: const Color(0xFF16A34A),
-                    title: 'إيصال الدفعة',
-                    set: (v) async {
-                      await settings.setWaAutoReceipt(v);
-                      await WhatsAppAutoService.instance.syncSettings();
-                    }),
-                const SizedBox(width: AppSpace.sm),
-                _typeCard(t,
-                    rx: settings.waAutoLate,
-                    icon: Icons.payments_rounded,
-                    color: const Color(0xFFF59E0B),
-                    title: 'تذكير تأخر الدفع',
-                    set: (v) async {
-                      await settings.setWaAutoLate(v);
-                      await WhatsAppAutoService.instance.syncSettings();
-                    }),
-              ],
+          Column(children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _typeCard(t,
+                      rx: settings.waAutoAbsence,
+                      icon: Icons.event_busy_rounded,
+                      color: const Color(0xFFEF4444),
+                      title: 'تنبيه الغياب',
+                      set: (v) async {
+                        await settings.setWaAutoAbsence(v);
+                        await WhatsAppAutoService.instance.syncSettings();
+                      }),
+                  const SizedBox(width: AppSpace.sm),
+                  _typeCard(t,
+                      rx: settings.waAutoReceipt,
+                      icon: Icons.receipt_long_rounded,
+                      color: const Color(0xFF16A34A),
+                      title: 'إيصال الدفعة',
+                      set: (v) async {
+                        await settings.setWaAutoReceipt(v);
+                        await WhatsAppAutoService.instance.syncSettings();
+                      }),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: AppSpace.sm),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _typeCard(t,
+                      rx: settings.waAutoLate,
+                      icon: Icons.payments_rounded,
+                      color: const Color(0xFFF59E0B),
+                      title: 'تذكير تأخر الدفع',
+                      set: (v) async {
+                        await settings.setWaAutoLate(v);
+                        await WhatsAppAutoService.instance.syncSettings();
+                      }),
+                  const SizedBox(width: AppSpace.sm),
+                  // spec 061 — بيتبعت بزر من شاشة الدرجات، مش تلقائي مع الحفظ.
+                  _typeCard(t,
+                      rx: settings.waAutoExam,
+                      icon: Icons.grading_rounded,
+                      color: const Color(0xFF3B82F6),
+                      title: 'درجة الامتحان',
+                      set: (v) async {
+                        await settings.setWaAutoExam(v);
+                        await WhatsAppAutoService.instance.syncSettings();
+                      }),
+                ],
+              ),
+            ),
+          ]),
         ),
         gap,
         _plainSection(t, 'أولياء الأمور', Icons.how_to_reg_rounded,

@@ -23,6 +23,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:active_class/views/exams/certificates_sheet.dart';
 import 'package:active_class/views/exams/exam_analytics_page.dart';
 import 'package:active_class/services/export_service.dart';
+import 'package:active_class/services/whatsapp_auto_service.dart';
+import 'package:active_class/views/exams/wa_exam_send_sheet.dart';
 
 class OnlineExamResultsPage extends StatefulWidget {
   final Exam exam;
@@ -50,6 +52,18 @@ class _OnlineExamResultsPageState extends State<OnlineExamResultsPage> {
   void initState() {
     super.initState();
     _load();
+    WhatsAppAutoService.instance.examSendAvailable().then((v) {
+      if (mounted && v) setState(() => _autoAvailable = true);
+    });
+  }
+
+  // spec 061 — زر الإرسال التلقائي بيظهر بس لو الخدمة متاحة لحسابك.
+  bool _autoAvailable = false;
+
+  Future<void> _sendGradesAuto() async {
+    final grades = await _approvedGrades();
+    if (!mounted) return;
+    await sendExamGradesAuto(context, widget.exam, grades);
   }
 
   Future<void> _load() async {
@@ -440,6 +454,12 @@ class _OnlineExamResultsPageState extends State<OnlineExamResultsPage> {
               tooltip: 'إرسال النتائج واتساب',
               onPressed: _sendResults,
             ),
+            if (_autoAvailable)
+              IconButton(
+                icon: const Icon(Icons.bolt_rounded, color: Color(0xFF3B82F6)),
+                tooltip: 'إرسال الدرجات تلقائيًا',
+                onPressed: _sendGradesAuto,
+              ),
           ],
         ],
       ),

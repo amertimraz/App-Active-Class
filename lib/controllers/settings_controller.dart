@@ -336,6 +336,7 @@ class SettingsController extends GetxController {
   final RxBool waAutoAbsence = true.obs;
   final RxBool waAutoLate = true.obs; // تذكير تأخر الدفع (أسبوعي)
   final RxBool waAutoReceipt = true.obs; // إيصال عند تسجيل دفعة
+  final RxBool waAutoExam = true.obs; // درجة الامتحان (spec 061) — بزر المدرس
 
   /// تطبيق واتساب للإرسال اليدوي (أندرويد): default = اختيار الجهاز،
   /// ask = اسأل كل مرة (واتساب / Business / نسخة تانية)، whatsapp، business.
@@ -369,6 +370,13 @@ class SettingsController extends GetxController {
     } catch (_) {}
   }
 
+  Future<void> setWaAutoExam(bool v) async {
+    waAutoExam.value = v;
+    try {
+      await _dbSet(SETTING_WA_AUTO_EXAM, v ? '1' : '0');
+    } catch (_) {}
+  }
+
   Future<void> setWaAutoAbsence(bool v) async {
     waAutoAbsence.value = v;
     try {
@@ -383,6 +391,7 @@ class SettingsController extends GetxController {
       waAutoAbsence.value = (await _dbGet(SETTING_WA_AUTO_ABSENCE)) != '0';
       waAutoLate.value = (await _dbGet(SETTING_WA_AUTO_LATE)) != '0';
       waAutoReceipt.value = (await _dbGet(SETTING_WA_AUTO_RECEIPT)) != '0';
+      waAutoExam.value = (await _dbGet(SETTING_WA_AUTO_EXAM)) != '0';
       homeAtRiskCard.value = (await _dbGet(SETTING_HOME_AT_RISK_CARD)) == '1';
       lateGraceMinutes.value =
           await _migrateInt(SETTING_LATE_GRACE_MINUTES) ?? 15;

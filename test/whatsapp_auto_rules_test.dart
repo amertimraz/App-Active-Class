@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:active_class/utils/whatsapp_auto_rules.dart';
 
 void main() {
+  examResultTests();
   test('مفتاح منع التكرار ثابت لنفس الطالب واليوم، ومختلف بين الأيام والطلاب', () {
     final a = waAbsenceDedupeKey('o1', 7, DateTime(2026, 11, 9, 8));
     final b = waAbsenceDedupeKey('o1', 7, DateTime(2026, 11, 9, 23, 30));
@@ -94,6 +95,114 @@ void main() {
     });
     test('يدوي = 3 دقايق', () {
       expect(waAbsenceNotBefore(now, auto: false), '2026-11-19T12:03:00.000Z');
+    });
+  });
+}
+
+// ── spec 061: درجة الامتحان ──
+void examResultTests() {
+  WaExamCandidate cand(int id,
+          {double? grade = 15,
+          bool absent = false,
+          String? phone = '201000000000',
+          bool consent = true,
+          bool stopped = false}) =>
+      WaExamCandidate(
+          studentId: id,
+          name: 'ط$id',
+          grade: grade,
+          absent: absent,
+          phone: phone,
+          consentGranted: consent,
+          consentStopped: stopped);
+  WaExamPrior prior(int sid, double g, String st, {String suffix = ''}) =>
+      WaExamPrior.parse('o|$sid|exam_result|5|${waGradeText(g)}|20$suffix', st)!;
+  WaExamPlan plan(List<WaExamCandidate> c, [List<WaExamPrior> p = const []]) =>
+      planExamGradeSends(
+          ownerId: 'o', examId: 5, maxGrade: 20, candidates: c, priors: p);
+
+  group('spec 061 planExamGradeSends', () {
+    test('مستوفي يتبعت، والباقي يتخطى بالسبب الصح', () {
+      final r = plan([
+        cand(1),
+        cand(2, absent: true, grade: null),
+        cand(3, grade: null),
+        cand(4, phone: null),
+        cand(5, consent: false),
+        cand(6, stopped: true),
+      ]);
+      expect(r.sends.map((s) => s.candidate.studentId), [1]);
+      expect(r.sends.single.dedupeKey, 'o|1|exam_result|5|15|20');
+      expect(r.skipped[WaExamSkip.absent], ['ط2']);
+      expect(r.skipped[WaExamSkip.noGrade], ['ط3']);
+      expect(r.skipped[WaExamSkip.noPhone], ['ط4']);
+      expect(r.skipped[WaExamSkip.noConsent], ['ط5']);
+      expect(r.skipped[WaExamSkip.stopped], ['ط6']);
+    });
+
+    test('الصفر درجة صحيحة', () {
+      final r = plan([cand(1, grade: 0)]);
+      expect(r.sends.single.dedupeKey, 'o|1|exam_result|5|0|20');
+    });
+
+    test('نفس الدرجة اتبعتت = تخطي، حتى لو pending', () {
+      for (final st in ['pending', 'sent', 'delivered', 'read']) {
+        final r = plan([cand(1)], [prior(1, 15, st)]);
+        expect(r.sends, isEmpty, reason: st);
+        expect(r.skipped[WaExamSkip.alreadySent], ['ط1']);
+      }
+    });
+
+    test('درجة معدّلة بعد إرسال = تصحيح بمفتاح جديد', () {
+      final r = plan([cand(1, grade: 18)], [prior(1, 15, 'sent')]);
+      expect(r.sends.single.isCorrection, isTrue);
+      expect(r.sends.single.dedupeKey, 'o|1|exam_result|5|18|20');
+      expect(r.corrections, 1);
+    });
+
+    test('pending بدرجة قديمة تتلغي ومش بتتحسب تصحيح', () {
+      final r = plan([cand(1, grade: 18)], [prior(1, 15, 'pending')]);
+      expect(r.cancelKeys, ['o|1|exam_result|5|15|20']);
+      expect(r.sends.single.isCorrection, isFalse);
+    });
+
+    test('pending لطالب بقى غايب أو من غير درجة يتلغي', () {
+      final r = plan([cand(1, absent: true, grade: null)],
+          [prior(1, 15, 'pending')]);
+      expect(r.cancelKeys, hasLength(1));
+      expect(r.sends, isEmpty);
+    });
+
+    test('رسالة اتمنعت أو فشلت تتعاد بلاحقة، ومش بتتحسب تصحيح', () {
+      var r = plan([cand(1)], [prior(1, 15, 'blocked')]);
+      expect(r.sends.single.dedupeKey, 'o|1|exam_result|5|15|20|r1');
+      expect(r.sends.single.isCorrection, isFalse);
+      r = plan([cand(1)], [
+        prior(1, 15, 'failed'),
+        prior(1, 15, 'blocked', suffix: '|r1'),
+      ]);
+      expect(r.sends.single.dedupeKey, 'o|1|exam_result|5|15|20|r2');
+    });
+
+    test('تحليل مفتاح غريب يرجّع null', () {
+      expect(WaExamPrior.parse('o|1|absence|2026-11-09', 'sent'), isNull);
+    });
+
+    test('متغيرات القالب: ترتيب وتنسيق وافتراضيات', () {
+      final v = waExamResultVars(
+          studentName: ' أحمد ',
+          examName: 'اختبار',
+          grade: 17.5,
+          maxGrade: 20,
+          teacherName: '');
+      expect(v['grade'], '17.5');
+      expect(v['max'], '20');
+      expect(v['teacher'], 'Active Class');
+      expect(v['teacher_phone'], 'غير متاح');
+      expect(waExamResultVars(
+              studentName: 'أ', examName: 'ب', grade: 0, maxGrade: 20,
+              teacherName: 'م')['grade'],
+          '0');
     });
   });
 }

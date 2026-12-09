@@ -11,6 +11,7 @@ import 'package:active_class/services/database_service.dart';
 import 'package:active_class/services/online_exam_service.dart';
 import 'package:active_class/services/booking_service.dart';
 import 'package:active_class/services/parent_portal_service.dart';
+import 'package:active_class/services/whatsapp_auto_service.dart';
 import 'package:active_class/controllers/settings_controller.dart';
 import 'package:active_class/models/certificate_model.dart';
 import 'package:active_class/utils/helpers.dart';
@@ -141,6 +142,10 @@ class ExamController extends GetxController {
         isAbsent: isAbsent);
     // حدّث بوابة أولياء الأمور بدرجة الطالب فورًا (best-effort)
     unawaited(ParentPortalService().pushStudentSummary(studentId));
+    // spec 061 — رسالة درجة لسه pending بدرجة قديمة تتلغي.
+    unawaited(WhatsAppAutoService.instance.cancelStaleExamGrade(
+        examId, studentId,
+        newGrade: isAbsent ? null : grade));
   }
 
   Future<ExamGroupStats> getStats(int examId, int groupId, String groupName) =>
@@ -800,6 +805,8 @@ class ExamController extends GetxController {
   Future<void> _deleteGradeAndReview(int examId, int studentId) async {
     await _db.deleteGrade(examId, studentId);
     unawaited(ParentPortalService().pushStudentSummary(studentId));
+    unawaited(WhatsAppAutoService.instance
+        .cancelStaleExamGrade(examId, studentId));
     try {
       final student = await _db.getStudent(studentId);
       final attemptKey =

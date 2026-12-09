@@ -22,6 +22,14 @@ test('قالب الغياب: متغيرات بالترتيب وتنضيف الس
   assert.deepEqual(p.template.components[0].parameters.map((x) => x.text), ['أحمد علي', 'ج1', '2026-11-09', 'أ/ سعد', '+201012345678']);
 });
 
+test('قالب درجة الامتحان: ترتيب المتغيرات، والصفر قيمة صحيحة', () => {
+  const p = buildTemplatePayload('exam_result', '2010', { student: 'أحمد', exam: 'اختبار 1', grade: '0', max: '20', teacher: 'أ/ سعد', teacher_phone: '+201012345678' });
+  assert.equal(p.template.name, 'ac_exam_result_ar');
+  assert.equal(p.template.language.code, 'ar_EG');
+  assert.deepEqual(p.template.components[0].parameters.map((x) => x.text), ['أحمد', 'اختبار 1', '0', '20', 'أ/ سعد', '+201012345678']);
+  assert.throws(() => buildTemplatePayload('exam_result', '2010', { student: 'أ', exam: 'ب', max: '20', teacher: 'م', teacher_phone: '+20' }), /متغير ناقص: grade/);
+});
+
 test('متغير ناقص يرمي خطأ', () => {
   assert.throws(() => buildTemplatePayload('receipt', '2010', { student: 'a' }), /متغير ناقص/);
 });

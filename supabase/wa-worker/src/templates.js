@@ -20,6 +20,12 @@ export const TEMPLATES = {
     // {{1}} المبلغ المدفوع  {{2}} اسم الطالب  {{3}} الشهر  {{4}} المتبقي  {{5}} اسم المدرس  {{6}} رقم المدرس
     params: ['amount', 'student', 'month', 'remaining', 'teacher', 'teacher_phone'],
   },
+  exam_result: {
+    name: 'ac_exam_result_ar',
+    language: 'ar_EG', // لازم يطابق لغة القالب المقدَّم في Meta (Arabic (EGY))
+    // {{1}} اسم الطالب  {{2}} الامتحان  {{3}} الدرجة  {{4}} الدرجة العظمى  {{5}} اسم المدرس  {{6}} رقم المدرس
+    params: ['student', 'exam', 'grade', 'max', 'teacher', 'teacher_phone'],
+  },
   // رسالة اختبار للمدرس نفسه: نفس قالب الغياب
   test: null,
 };

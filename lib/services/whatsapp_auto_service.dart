@@ -14,6 +14,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:active_class/config/constants.dart';
 import 'package:active_class/controllers/dashboard_controller.dart';
 import 'package:active_class/controllers/settings_controller.dart';
+import 'package:active_class/models/exam_grade_model.dart';
+import 'package:active_class/models/exam_model.dart';
 import 'package:active_class/models/group_model.dart';
 import 'package:active_class/models/payment_model.dart';
 import 'package:active_class/utils/billing_day.dart';
@@ -90,6 +92,7 @@ class WhatsAppAutoService {
           'absence': s.waAutoAbsence.value,
           'late_payment': s.waAutoLate.value,
           'receipt': s.waAutoReceipt.value,
+          'exam_result': s.waAutoExam.value,
         },
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }, onConflict: 'owner_id');
@@ -484,6 +487,148 @@ class WhatsAppAutoService {
     } catch (e) {
       debugPrint('wa enqueueLatePayments: $e');
       return 0;
+    }
+  }
+
+  // ───────────────── درجة الامتحان (spec 061) ─────────────────
+
+  /// الزر يظهر لصاحب الحساب بس، والخدمة شغالة ومفتوحة من الإدارة، والنوع شغال.
+  /// بيرجع false لو الحالة مش معروفة (مفيش نت) — الزر اليدوي بيفضل موجود.
+  Future<bool> examSendAvailable() async {
+    try {
+      if (!_featureOn || TeamModeService().isAssistant) return false;
+      if (!Get.find<SettingsController>().waAutoExam.value) return false;
+      final a = await loadActivation() ?? await cachedActivation();
+      return a?.allowed ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// يجهّز خطة إرسال درجات امتحان لقايمة درجات (من شاشة الرصد أو الإلكتروني).
+  /// بيقرا الموافقات والطلبات السابقة من السيرفر. يرمي WaAutoException لو مفيش اتصال.
+  Future<WaExamPlan> planExam(Exam exam, List<ExamGrade> grades) async {
+    final c = await _client();
+    if (c == null) {
+      throw const WaAutoException(
+          'مفيش اتصال أو تسجيل دخول. ما اتبعتش حاجة، حاول تاني');
+    }
+    final s = Get.find<SettingsController>();
+    final ownerId = c.auth.currentUser!.id;
+    final students = {
+      for (final st in await DatabaseService().getAllStudents())
+        if (st.id != null) st.id!: st
+    };
+    final consents = await loadConsents();
+    final rows = await c
+        .from('wa_outbox')
+        .select('dedupe_key,status')
+        .eq('kind', 'exam_result')
+        .like('dedupe_key', '%|exam_result|${exam.id}|%');
+    final priors = <WaExamPrior>[
+      for (final r in rows)
+        if (WaExamPrior.parse('${r['dedupe_key']}', '${r['status']}') != null)
+          WaExamPrior.parse('${r['dedupe_key']}', '${r['status']}')!
+    ];
+    final cands = <WaExamCandidate>[];
+    for (final g in grades) {
+      final st = students[g.studentId];
+      if (st == null || st.isArchived) continue;
+      cands.add(WaExamCandidate(
+        studentId: g.studentId,
+        name: st.name,
+        grade: g.grade,
+        absent: g.isAbsent,
+        phone: waRecipientPhone(st.guardianPhone, s.countryDial.value),
+        consentGranted: consents[g.studentId] == WaConsent.granted,
+        consentStopped: consents[g.studentId] == WaConsent.stopped,
+      ));
+    }
+    return planExamGradeSends(
+        ownerId: ownerId,
+        examId: exam.id!,
+        maxGrade: exam.maxGrade,
+        candidates: cands,
+        priors: priors);
+  }
+
+  /// ينفّذ الخطة بعد تأكيد المدرس. بيرجع عدد الرسايل اللي اتحطت.
+  /// أي فشل بيرمي WaAutoException (مفيش «تم» كاذبة).
+  Future<int> sendExamPlan(Exam exam, WaExamPlan plan) async {
+    final c = await _client();
+    if (c == null) {
+      throw const WaAutoException(
+          'مفيش اتصال أو تسجيل دخول. ما اتبعتش حاجة، حاول تاني');
+    }
+    final s = Get.find<SettingsController>();
+    final ownerId = c.auth.currentUser!.id;
+    final teacherPhone =
+        waTeacherPhoneText(s.teacherPhone.value, s.countryDial.value);
+    try {
+      if (plan.cancelKeys.isNotEmpty) {
+        await c
+            .from('wa_outbox')
+            .update({'status': 'blocked', 'fail_reason': 'cancelled'})
+            .inFilter('dedupe_key', plan.cancelKeys)
+            .eq('status', 'pending');
+      }
+      if (plan.sends.isEmpty) return 0;
+      await c.from('wa_outbox').upsert([
+        for (final x in plan.sends)
+          {
+            'owner_id': ownerId,
+            'student_local_id': x.candidate.studentId,
+            'student_name': x.candidate.name,
+            'to_phone': x.candidate.phone,
+            'kind': 'exam_result',
+            'vars': waExamResultVars(
+              studentName: x.candidate.name,
+              examName: exam.name,
+              grade: x.candidate.grade!,
+              maxGrade: exam.maxGrade,
+              teacherName: s.teacherFullName.value,
+              teacherPhone: teacherPhone,
+            ),
+            'dedupe_key': x.dedupeKey,
+          }
+      ], onConflict: 'dedupe_key', ignoreDuplicates: true);
+      return plan.sends.length;
+    } catch (e) {
+      debugPrint('wa sendExamPlan: $e');
+      throw const WaAutoException('تعذّر الإرسال، ما اتبعتش حاجة. حاول تاني');
+    }
+  }
+
+  /// درجة اتغيّرت/اتمسحت/بقت غياب: يلغي أي رسالة pending بدرجة تانية. best-effort.
+  Future<void> cancelStaleExamGrade(int examId, int studentId,
+      {double? newGrade}) async {
+    try {
+      if (!_featureOn || !Get.find<SettingsController>().waAutoExam.value) {
+        return;
+      }
+      final c = await _client();
+      if (c == null) return;
+      final ownerId = c.auth.currentUser!.id;
+      final rows = await c
+          .from('wa_outbox')
+          .select('dedupe_key')
+          .eq('kind', 'exam_result')
+          .eq('status', 'pending')
+          .like('dedupe_key', '$ownerId|$studentId|exam_result|$examId|%');
+      final stale = <String>[
+        for (final r in rows)
+          if (newGrade == null ||
+              '${r['dedupe_key']}'.split('|')[4] != waGradeText(newGrade))
+            '${r['dedupe_key']}'
+      ];
+      if (stale.isEmpty) return;
+      await c
+          .from('wa_outbox')
+          .update({'status': 'blocked', 'fail_reason': 'cancelled'})
+          .inFilter('dedupe_key', stale)
+          .eq('status', 'pending');
+    } catch (e) {
+      debugPrint('wa cancelStaleExamGrade: $e');
     }
   }
 }
